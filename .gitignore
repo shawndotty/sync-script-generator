@@ -25,3 +25,7 @@ temp/*
 
 # temp/*
 sync-script-generator.zip
+
+# 发版凭据（本地令牌，禁止提交）
+.env
+.gitee-token
