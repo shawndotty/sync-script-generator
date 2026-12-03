@@ -31,5 +31,7 @@ export default tseslint.config(
 		"versions.json",
 		"main.js",
 		"scripts/**",
+		"tests/**/*.test.mjs",
+		"tests/stubs/**",
 	]),
 );
