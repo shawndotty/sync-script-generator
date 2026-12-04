@@ -1,17 +1,42 @@
+/** 其它社区插件实例的通用形态；具体 API 在各服务边界用局部接口收口。 */
+export interface ExternalPlugin {
+	[key: string]: unknown;
+}
+
 declare module "obsidian" {
 	interface App {
 		commands: {
 			executeCommandById(id: string): void;
 		};
 		plugins: {
-			plugins: {
-				[key: string]: any;
-			};
+			plugins: Record<string, ExternalPlugin>;
 		};
 		dom: {
 			appContainerEl: HTMLElement;
 		};
 	}
+}
+
+/** 配置项的值：设置面板里存的是字符串，折叠/开关态存的是布尔值。 */
+export type SettingValue = string | boolean | number | object | null | undefined;
+
+/** 可动态增删键的设置集合（vaultSettings / 目标 setting 对象）。 */
+export type SettingMap = Record<string, SettingValue>;
+
+/** new Function 从模板里解析出的配置对象（只声明本插件使用的字段）。 */
+export interface ParsedScriptConfig {
+	tables?: FolderSetting[];
+	syncSettings?: SettingMap;
+	[key: string]: SettingValue;
+}
+
+/** 把动态设置值安全地转成字符串（对象走 JSON，避免 [object Object]）。 */
+export function settingValueToString(value: unknown): string {
+	if (typeof value === "string") return value;
+	if (typeof value === "number" || typeof value === "boolean")
+		return String(value);
+	if (value === null || value === undefined) return "";
+	return JSON.stringify(value);
 }
 
 export type Platform =
@@ -33,7 +58,7 @@ export interface SyncOption {
 	platforms: Platform[];
 	level: "Root" | "Vault" | "Folder" | "Note";
 	required: boolean;
-	defaultValue: any;
+	defaultValue: string;
 	valueType: "string" | "boolean" | "array" | "object" | "number";
 	description: string;
 	example?: string;
@@ -45,7 +70,7 @@ export interface FetchOption {
 	platforms: Platform[];
 	level: "Root" | "Vault" | "Folder";
 	required: boolean;
-	defaultValue: any;
+	defaultValue: string;
 	valueType: "string" | "object";
 	description: string;
 	example?: string;
@@ -54,18 +79,20 @@ export interface FetchOption {
 export interface FolderSetting {
 	folderName: string;
 	collapsed?: boolean;
-	[key: string]: any;
+	separateMode?: boolean | string;
+	[key: string]: SettingValue;
 }
 
 export interface FetchFolderSetting {
 	collapsed?: boolean;
-	[key: string]: any;
+	targetFolderPath?: string;
+	[key: string]: SettingValue;
 }
 
 export interface SyncScriptSettings {
 	platform: Platform;
 	rootSettings: Record<string, string>;
-	vaultSettings: Record<string, any>;
+	vaultSettings: SettingMap;
 	folderSettings: FolderSetting[];
 }
 
@@ -74,7 +101,7 @@ export interface ConfigPreset {
 	name: string;
 	platform: Platform;
 	rootSettings: Record<string, string>;
-	vaultSettings: Record<string, any>;
+	vaultSettings: SettingMap;
 	folderSettings: FolderSetting[];
 	createdAt: number;
 	updatedAt: number;

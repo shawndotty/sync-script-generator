@@ -12,6 +12,9 @@ import {
 	FetchOption,
 	FetchFolderSetting,
 	FetchConfigPreset,
+	SettingMap,
+	SettingValue,
+	settingValueToString,
 } from "../types/types";
 import {
 	FETCH_OPTIONS,
@@ -33,7 +36,7 @@ import { RelationshipDiagramModal } from "../modals/RelationshipDiagramModal";
 export class FetchGeneratorView extends ItemView {
 	platform: Platform = "Airtable";
 	rootSettings: Record<string, string> = {};
-	vaultSettings: Record<string, any> = {};
+	vaultSettings: SettingMap = {};
 	folderSettings: FetchFolderSetting[] = [];
 	activeOption: FetchOption | null = null;
 	importedFile: TFile | null = null;
@@ -294,7 +297,7 @@ export class FetchGeneratorView extends ItemView {
 				text: t("FETCH_GENERATOR_VIEW_BTN_ADD_FOLDER"),
 				cls: "mod-cta",
 			});
-			addButton.style.marginBottom = "20px";
+			addButton.setCssProps({ marginBottom: "20px" });
 			addButton.onclick = () => {
 				this.folderSettings.unshift({ targetFolderPath: "" });
 				this.renderMiddleColumn();
@@ -307,7 +310,7 @@ export class FetchGeneratorView extends ItemView {
 						text: t("FETCH_GENERATOR_VIEW_BTN_TOGGLE_ALL_FOLDERS"),
 					},
 				);
-				toggleAllButton.style.marginLeft = "8px";
+				toggleAllButton.setCssProps({ marginLeft: "8px" });
 				toggleAllButton.onclick = () => {
 					const allCollapsed = this.folderSettings.every(
 						(folder) => folder.collapsed,
@@ -439,7 +442,7 @@ export class FetchGeneratorView extends ItemView {
 	renderOption(
 		container: HTMLElement,
 		opt: FetchOption,
-		target: any,
+		target: SettingMap,
 		section: string,
 	) {
 		const s = new Setting(container).setName(opt.title || opt.name);
@@ -456,7 +459,7 @@ export class FetchGeneratorView extends ItemView {
 						let currentData = target[opt.name];
 						if (typeof currentData === "string") {
 							try {
-								currentData = JSON.parse(currentData);
+								currentData = JSON.parse(currentData) as SettingValue;
 							} catch {
 								currentData = {};
 							}
@@ -472,7 +475,7 @@ export class FetchGeneratorView extends ItemView {
 						new ObjectEditModal(
 							this.app,
 							opt.title || opt.name,
-							currentData,
+							currentData as Record<string, unknown>,
 							(result) => {
 								target[opt.name] = result;
 								this.renderMiddleColumn();
@@ -490,7 +493,7 @@ export class FetchGeneratorView extends ItemView {
 					)
 					.onChange((val) => {
 						try {
-							target[opt.name] = JSON.parse(val);
+							target[opt.name] = JSON.parse(val) as SettingValue;
 						} catch (e) {
 							// Silent failure for partial JSON input
 						}
@@ -499,10 +502,13 @@ export class FetchGeneratorView extends ItemView {
 			});
 		} else {
 			s.addText((text) => {
+				const current = target[opt.name];
 				text.setValue(
-					target[opt.name] ||
-						(opt.defaultValue === "无" ? "" : opt.defaultValue) ||
-						"",
+					current
+						? settingValueToString(current)
+						: opt.defaultValue === "无"
+							? ""
+							: opt.defaultValue,
 				).onChange((val) => (target[opt.name] = val));
 				handleFocus(text.inputEl);
 			});
@@ -599,7 +605,7 @@ export class FetchGeneratorView extends ItemView {
 	}
 
 	openImportModal() {
-		new ImportModal(this.app, (file) => this.importTemplate(file), [
+		new ImportModal(this.app, (file) => { void this.importTemplate(file); }, [
 			this.platform,
 			"Fetch",
 			"-TP-",
@@ -672,7 +678,7 @@ export class FetchGeneratorView extends ItemView {
 			this.app,
 			this.plugin.settings.fetchPresets || [],
 			currentSettings,
-			(preset) => this.savePreset(preset),
+			(preset) => { void this.savePreset(preset); },
 		).open();
 	}
 
@@ -680,8 +686,8 @@ export class FetchGeneratorView extends ItemView {
 		new FetchPresetLoadModal(
 			this.app,
 			this.plugin.settings.fetchPresets || [],
-			(preset) => this.loadPreset(preset),
-			(presetId) => this.deletePreset(presetId),
+			(preset) => { void this.loadPreset(preset); },
+			(presetId) => { void this.deletePreset(presetId); },
 		).open();
 	}
 
@@ -696,7 +702,9 @@ export class FetchGeneratorView extends ItemView {
 	async loadPreset(preset: FetchConfigPreset) {
 		this.platform = preset.platform;
 		this.rootSettings = { ...preset.rootSettings };
-		this.folderSettings = JSON.parse(JSON.stringify(preset.folderSettings)); // Deep copy
+		this.folderSettings = JSON.parse(
+			JSON.stringify(preset.folderSettings),
+		) as FetchFolderSetting[]; // Deep copy
 		this.importedFile = null; // Clear imported file context
 
 		// Update UI

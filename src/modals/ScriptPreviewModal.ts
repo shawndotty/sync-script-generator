@@ -21,6 +21,11 @@ import { FETCH_SCRIPT_GENERATOR_VIEW_TYPE } from "models/constantsFetch";
 import { TemplaterServices } from "../services/templater-services";
 import { HotkeyService, HotkeyEntry } from "../services/hotkey-services";
 
+/** 外部设置插件里本模态框用到的字段。 */
+interface PrefixSettingsPlugin {
+	settings?: { userTemplatePrefix?: string };
+}
+
 export class ScriptPreviewModal extends Modal {
 	private script: string;
 	private platform: string;
@@ -32,7 +37,7 @@ export class ScriptPreviewModal extends Modal {
 	private targetFilePath: string;
 	private hotkey?: HotkeyEntry | null;
 	private isRecordingHotkey = false;
-	private hotkeyBtn: ButtonComponent;
+	private hotkeyBtn?: ButtonComponent;
 
 	constructor(
 		app: App,
@@ -49,12 +54,14 @@ export class ScriptPreviewModal extends Modal {
 		this.settings = settings;
 		this.type = type;
 
-		this.prefix =
+		const settingsPluginId =
 			this.settings.syncPlatform === "IOTO"
-				? this.app.plugins.plugins["ioto-settings"].settings
-						.userTemplatePrefix || ""
-				: this.app.plugins.plugins["ob-sync-with-mdb"].settings
-						.userTemplatePrefix || "";
+				? "ioto-settings"
+				: "ob-sync-with-mdb";
+		const settingsPlugin = this.app.plugins.plugins[
+			settingsPluginId
+		] as unknown as PrefixSettingsPlugin | undefined;
+		this.prefix = settingsPlugin?.settings?.userTemplatePrefix || "";
 		this.makeTemplateName();
 		this.makeTargetFilePath();
 	}
@@ -94,7 +101,8 @@ export class ScriptPreviewModal extends Modal {
 						.onChange((value) => {
 							this.templateName = value;
 							this.makeTargetFilePath();
-						}).inputEl.style.width = "100%"),
+						})
+						.inputEl.setCssProps({ width: "100%" })),
 			);
 		}
 
@@ -121,7 +129,7 @@ export class ScriptPreviewModal extends Modal {
 			.addButton((btn) => {
 				btn.setButtonText(t("SCRIPT_PREVIEW_BTN_COPY")).onClick(() => {
 					const content = view.state.doc.toString();
-					navigator.clipboard.writeText(content);
+					void navigator.clipboard.writeText(content);
 					new Notice(t("SCRIPT_PREVIEW_NOTICE_COPIED"));
 				});
 			})
@@ -166,10 +174,10 @@ export class ScriptPreviewModal extends Modal {
 								hotkey.key
 							) {
 								try {
-									const modifiers = (hotkey.modifiers || [
+									const modifiers = hotkey.modifiers || [
 										"Alt",
-									]) as Modifier[];
-									const key = hotkey.key as string;
+									];
+									const key = hotkey.key;
 
 									// 1. Add to Templater
 									const templaterService =
@@ -222,7 +230,7 @@ export class ScriptPreviewModal extends Modal {
 	}
 
 	updateHotkeyButton() {
-		if (!this.hotkeyBtn) return;
+		if (this.hotkeyBtn === undefined) return;
 
 		const btnEl = this.hotkeyBtn.buttonEl;
 		btnEl.removeClass("mod-warning");
@@ -261,7 +269,11 @@ export class ScriptPreviewModal extends Modal {
 		this.updateHotkeyButton();
 	}
 
-	handleKeyDown = async (e: KeyboardEvent) => {
+	handleKeyDown = (e: KeyboardEvent) => {
+		void this.processKeyDown(e);
+	};
+
+	private async processKeyDown(e: KeyboardEvent) {
 		e.preventDefault();
 		e.stopPropagation();
 
@@ -324,13 +336,13 @@ export class ScriptPreviewModal extends Modal {
 		if (conflict) {
 			this.hotkey = { modifiers: finalModifiers, key };
 			this.stopRecording();
-			this.hotkeyBtn.buttonEl.addClass("mod-warning");
+			this.hotkeyBtn?.buttonEl.addClass("mod-warning");
 			new Notice(t("SCRIPT_PREVIEW_HOTKEY_CONFLICT"));
 		} else {
 			this.hotkey = { modifiers: finalModifiers, key };
 			this.stopRecording();
 		}
-	};
+	}
 
 	onClose() {
 		document.removeEventListener("keydown", this.handleKeyDown);

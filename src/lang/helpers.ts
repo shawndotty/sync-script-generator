@@ -5,6 +5,9 @@ import en from "./locale/en";
 import zhCN from "./locale/zh-cn";
 import zhTW from "./locale/zh-tw";
 
+/** 所有可用的翻译键。 */
+export type TranslationKey = keyof typeof en;
+
 const localeMap: { [k: string]: Partial<typeof en> } = {
 	en,
 	"zh-cn": zhCN,

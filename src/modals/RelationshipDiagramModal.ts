@@ -46,7 +46,7 @@ export class RelationshipDiagramModal extends Modal {
 			cls: "relationship-mermaid-container",
 		});
 
-		MarkdownRenderer.render(
+		void MarkdownRenderer.render(
 			this.app,
 			this.mermaidText,
 			mdContainer,
@@ -63,7 +63,7 @@ export class RelationshipDiagramModal extends Modal {
 				text.setPlaceholder(this.targetFileName)
 					.setValue(this.targetFileName)
 					.onChange((v) => (this.targetFileName = v));
-				text.inputEl.style.width = "100%";
+				text.inputEl.setCssProps({ width: "100%" });
 			})
 			.addButton((btn) => {
 				btn.setIcon("zoom-in")
@@ -133,7 +133,7 @@ export class RelationshipDiagramModal extends Modal {
 			.addButton((btn) => {
 				btn.setButtonText(t("diagram.refresh")).onClick(() => {
 					mdContainer.empty();
-					MarkdownRenderer.render(
+					void MarkdownRenderer.render(
 						this.app,
 						this.mermaidText,
 						mdContainer,
@@ -168,13 +168,13 @@ export class RelationshipDiagramModal extends Modal {
 						y: b.y,
 						width: b.width,
 						height: b.height,
-					} as any;
+					} as SVGRect;
 				}
 
 				// Remove fixed size to allow scaling
 				svg.removeAttribute("width");
 				svg.removeAttribute("height");
-				svg.style.maxWidth = "none";
+				svg.setCssProps({ maxWidth: "none" });
 
 				// Initial Fit
 				this.fitToContainer(container);

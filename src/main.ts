@@ -42,9 +42,9 @@ export default class SyncScriptGeneratorPlugin extends Plugin {
 			t("MAIN_RIBBON_SYNC"),
 			(evt: MouseEvent) => {
 				if (evt.shiftKey) {
-					this.activateView(true);
+					void this.activateView(true);
 				} else {
-					this.activateView();
+					void this.activateView();
 				}
 			},
 		);
@@ -55,28 +55,28 @@ export default class SyncScriptGeneratorPlugin extends Plugin {
 			t("MAIN_RIBBON_FETCH"),
 			(evt: MouseEvent) => {
 				if (evt.shiftKey) {
-					this.activateFetchView(true);
+					void this.activateFetchView(true);
 				} else {
-					this.activateFetchView();
+					void this.activateFetchView();
 				}
 			},
 		);
 
 		// This adds a simple command that can be triggered anywhere
 		this.addCommand({
-			id: "open-sync-script-generator",
+			id: "open-generator",
 			name: t("MAIN_CMD_OPEN_SYNC"),
 			callback: () => {
-				this.activateView();
+				void this.activateView();
 			},
 		});
 
 		// This adds a command for Fetch Script Generator
 		this.addCommand({
-			id: "open-fetch-script-generator",
+			id: "open-fetch-generator",
 			name: t("MAIN_CMD_OPEN_FETCH"),
 			callback: () => {
-				this.activateFetchView();
+				void this.activateFetchView();
 			},
 		});
 
@@ -93,7 +93,7 @@ export default class SyncScriptGeneratorPlugin extends Plugin {
 				type: GENERATOR_VIEW_TYPE,
 				active: true,
 			});
-			workspace.revealLeaf(leaf);
+			void workspace.revealLeaf(leaf);
 			return;
 		}
 
@@ -116,7 +116,7 @@ export default class SyncScriptGeneratorPlugin extends Plugin {
 
 		// "Reveal" the leaf in case it is in a collapsed sidebar
 		if (leaf) {
-			workspace.revealLeaf(leaf);
+			void workspace.revealLeaf(leaf);
 		}
 	}
 
@@ -129,7 +129,7 @@ export default class SyncScriptGeneratorPlugin extends Plugin {
 				type: FETCH_SCRIPT_GENERATOR_VIEW_TYPE,
 				active: true,
 			});
-			workspace.revealLeaf(leaf);
+			void workspace.revealLeaf(leaf);
 			return;
 		}
 
@@ -154,14 +154,14 @@ export default class SyncScriptGeneratorPlugin extends Plugin {
 
 		// "Reveal" the leaf in case it is in a collapsed sidebar
 		if (leaf) {
-			workspace.revealLeaf(leaf);
+			void workspace.revealLeaf(leaf);
 		}
 	}
 
 	onunload() {}
 
 	async loadSettings() {
-		const loadedData = await this.loadData();
+		const loadedData = (await this.loadData()) as unknown;
 		this.settings = Object.assign(
 			{},
 			DEFAULT_SETTINGS,

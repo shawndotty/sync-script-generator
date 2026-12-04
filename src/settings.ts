@@ -2,7 +2,7 @@ import { App, PluginSettingTab, Setting, TFile } from "obsidian";
 import SyncScriptGeneratorPlugin from "./main";
 import { ConfigPreset, FetchConfigPreset, Platform } from "./types/types";
 import { ImportModal } from "./modals/ImportModal";
-import { t } from "./lang/helpers";
+import { t, TranslationKey } from "./lang/helpers";
 import { TabbedSettings } from "ui/tabbed-settings";
 import { FolderPickerModal } from "ui/pickers/folder-picker";
 
@@ -136,22 +136,22 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 
 	private setTemplatePath(platform: Platform, path: string): void {
 		const key = this.platformSettingsMap[platform];
-		(this.plugin.settings[key] as string) = path;
+		this.plugin.settings[key] = path;
 	}
 
 	private getTemplatePath(platform: Platform): string {
 		const key = this.platformSettingsMap[platform];
-		return (this.plugin.settings[key] as string) || "";
+		return this.plugin.settings[key] || "";
 	}
 
 	private setFetchTemplatePath(platform: Platform, path: string): void {
 		const key = this.fetchPlatformSettingsMap[platform];
-		(this.plugin.settings[key] as string) = path;
+		this.plugin.settings[key] = path;
 	}
 
 	private getFetchTemplatePath(platform: Platform): string {
 		const key = this.fetchPlatformSettingsMap[platform];
-		return (this.plugin.settings[key] as string) || "";
+		return this.plugin.settings[key] || "";
 	}
 
 	display(): void {
@@ -161,7 +161,10 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 
 		const tabbedSettings = new TabbedSettings(containerEl);
 
-		const tabConfigs = [
+		const tabConfigs: Array<{
+			title: TranslationKey;
+			renderMethod: (content: HTMLElement) => void;
+		}> = [
 			{
 				title: "BASIC_SETTINGS",
 				renderMethod: (content: HTMLElement) =>
@@ -180,9 +183,7 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 		];
 		tabConfigs.forEach((config) => {
 			const title =
-				t(config.title as any) === config.title
-					? config.title
-					: t(config.title as any);
+				t(config.title) === config.title ? config.title : t(config.title);
 			tabbedSettings.addTab(title, config.renderMethod);
 		});
 		tabbedSettings.activateTab(this.currentTabIndex);
@@ -196,7 +197,7 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 			.addDropdown((dropdown) => {
 				dropdown
 					.addOption("IOTO", "IOTO")
-					.addOption("obSyncWithMDB", "obSyncWithMDB")
+					.addOption("obSyncWithMDB", "Ob sync with mdb")
 					.setValue(this.plugin.settings.syncPlatform || "IOTO")
 					.onChange(async (value: "IOTO" | "obSyncWithMDB") => {
 						this.plugin.settings.syncPlatform = value;
@@ -216,7 +217,7 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 						this.plugin.settings.syncTemplateFolder = value;
 						await this.plugin.saveSettings();
 					});
-				text.inputEl.style.width = "100%";
+				text.inputEl.setCssProps({ width: "100%" });
 			})
 			.addButton((button) => {
 				button.setIcon("folder").onClick(() => {
@@ -225,7 +226,7 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 						(selectedFolder) => {
 							this.plugin.settings.syncTemplateFolder =
 								selectedFolder.path;
-							this.plugin.saveSettings();
+							void this.plugin.saveSettings();
 							this.currentTabIndex = 0;
 							this.display();
 						},
@@ -248,7 +249,7 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 						this.plugin.settings.fetchTemplateFolder = value;
 						await this.plugin.saveSettings();
 					});
-				text.inputEl.style.width = "100%";
+				text.inputEl.setCssProps({ width: "100%" });
 			})
 			.addButton((button) => {
 				button.setIcon("folder").onClick(() => {
@@ -257,7 +258,7 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 						(selectedFolder) => {
 							this.plugin.settings.fetchTemplateFolder =
 								selectedFolder.path;
-							this.plugin.saveSettings();
+							void this.plugin.saveSettings();
 							this.currentTabIndex = 0;
 							this.display();
 						},
@@ -280,15 +281,15 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 						this.plugin.settings.scriptPrependContent = value;
 						await this.plugin.saveSettings();
 					});
-				text.inputEl.style.width = "100%";
+				text.inputEl.setCssProps({ width: "100%" });
 				text.inputEl.rows = 4;
 			});
 	}
 
 	private renderSyncSettings(containerEl: HTMLElement) {
-		containerEl.createEl("h2", {
-			text: t("SETTINGS_DEFAULT_SYNC_TEMPLATES_TITLE"),
-		});
+		new Setting(containerEl)
+			.setName(t("SETTINGS_DEFAULT_SYNC_TEMPLATES_TITLE"))
+			.setHeading();
 
 		containerEl.createEl("p", {
 			text: t("SETTINGS_DEFAULT_SYNC_TEMPLATES_DESC"),
@@ -320,7 +321,7 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 							this.setTemplatePath(platform, value);
 							await this.plugin.saveSettings();
 						});
-					text.inputEl.style.width = "100%";
+					text.inputEl.setCssProps({ width: "100%" });
 				})
 				.addButton((button) => {
 					button
@@ -329,12 +330,14 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 						.onClick(() => {
 							new ImportModal(
 								this.app,
-								async (file: TFile) => {
+							(file: TFile) => {
+								void (async () => {
 									this.setTemplatePath(platform, file.path);
 									await this.plugin.saveSettings();
 									this.currentTabIndex = 1;
 									this.display(); // Refresh to show updated value
-								},
+								})();
+							},
 								[platform, "Sync", "-TP-"],
 							).open();
 						});
@@ -354,9 +357,9 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 	}
 
 	private renderFetchSettings(containerEl: HTMLElement) {
-		containerEl.createEl("h2", {
-			text: t("SETTINGS_DEFAULT_FETCH_TEMPLATES_TITLE"),
-		});
+		new Setting(containerEl)
+			.setName(t("SETTINGS_DEFAULT_FETCH_TEMPLATES_TITLE"))
+			.setHeading();
 
 		containerEl.createEl("p", {
 			text: t("SETTINGS_DEFAULT_FETCH_TEMPLATES_DESC"),
@@ -388,7 +391,7 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 							this.setFetchTemplatePath(platform, value);
 							await this.plugin.saveSettings();
 						});
-					text.inputEl.style.width = "100%";
+					text.inputEl.setCssProps({ width: "100%" });
 				})
 				.addButton((button) => {
 					button
@@ -397,7 +400,8 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 						.onClick(() => {
 							new ImportModal(
 								this.app,
-								async (file: TFile) => {
+							(file: TFile) => {
+								void (async () => {
 									this.setFetchTemplatePath(
 										platform,
 										file.path,
@@ -405,7 +409,8 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 									await this.plugin.saveSettings();
 									this.currentTabIndex = 2;
 									this.display(); // Refresh to show updated value
-								},
+								})();
+							},
 								[platform, "Fetch", "-TP-"],
 							).open();
 						});

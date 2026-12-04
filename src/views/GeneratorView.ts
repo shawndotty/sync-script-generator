@@ -12,6 +12,9 @@ import {
 	SyncOption,
 	FolderSetting,
 	ConfigPreset,
+	SettingMap,
+	SettingValue,
+	settingValueToString,
 } from "../types/types";
 import { SYNC_OPTIONS, GENERATOR_VIEW_TYPE } from "../models/constants";
 import { ImportModal } from "../modals/ImportModal";
@@ -31,7 +34,7 @@ import { RelationshipDiagramModal } from "../modals/RelationshipDiagramModal";
 export class GeneratorView extends ItemView {
 	platform: Platform = "Airtable";
 	rootSettings: Record<string, string> = {};
-	vaultSettings: Record<string, any> = {};
+	vaultSettings: SettingMap = {};
 	folderSettings: FolderSetting[] = [];
 	activeOption: SyncOption | null = null;
 	importedFile: TFile | null = null;
@@ -344,7 +347,7 @@ export class GeneratorView extends ItemView {
 				text: t("GENERATOR_VIEW_BTN_ADD_FOLDER"),
 				cls: "mod-cta",
 			});
-			addButton.style.marginBottom = "20px";
+			addButton.setCssProps({ marginBottom: "20px" });
 			addButton.onclick = () => {
 				this.folderSettings.unshift({ folderName: "" });
 				this.renderMiddleColumn();
@@ -357,7 +360,7 @@ export class GeneratorView extends ItemView {
 						text: t("FETCH_GENERATOR_VIEW_BTN_TOGGLE_ALL_FOLDERS"),
 					},
 				);
-				toggleAllButton.style.marginLeft = "8px";
+				toggleAllButton.setCssProps({ marginLeft: "8px" });
 				toggleAllButton.onclick = () => {
 					const allCollapsed = this.folderSettings.every(
 						(folder) => folder.collapsed,
@@ -543,7 +546,7 @@ export class GeneratorView extends ItemView {
 	renderOption(
 		container: HTMLElement,
 		opt: SyncOption,
-		target: any,
+		target: SettingMap,
 		section: string,
 	) {
 		const s = new Setting(container).setName(opt.title || opt.name);
@@ -555,7 +558,9 @@ export class GeneratorView extends ItemView {
 		if (opt.valueType === "boolean") {
 			s.addToggle((toggle) => {
 				toggle
-					.setValue(target[opt.name] ?? opt.defaultValue === "true")
+					.setValue(
+						Boolean(target[opt.name] ?? opt.defaultValue === "true"),
+					)
 					.onChange((val) => (target[opt.name] = val));
 				handleFocus(toggle.toggleEl);
 			});
@@ -567,7 +572,7 @@ export class GeneratorView extends ItemView {
 						let currentData = target[opt.name];
 						if (typeof currentData === "string") {
 							try {
-								currentData = JSON.parse(currentData);
+								currentData = JSON.parse(currentData) as SettingValue;
 							} catch {
 								currentData = {};
 							}
@@ -583,7 +588,7 @@ export class GeneratorView extends ItemView {
 						new ObjectEditModal(
 							this.app,
 							opt.title || opt.name,
-							currentData,
+							currentData as Record<string, unknown>,
 							(result) => {
 								target[opt.name] = result;
 								this.renderMiddleColumn();
@@ -601,7 +606,7 @@ export class GeneratorView extends ItemView {
 					)
 					.onChange((val) => {
 						try {
-							target[opt.name] = JSON.parse(val);
+							target[opt.name] = JSON.parse(val) as SettingValue;
 						} catch (e) {
 							// Silent failure for partial JSON input
 						}
@@ -616,7 +621,7 @@ export class GeneratorView extends ItemView {
 						let currentData = target[opt.name];
 						if (typeof currentData === "string") {
 							try {
-								currentData = JSON.parse(currentData);
+								currentData = JSON.parse(currentData) as SettingValue;
 							} catch {
 								currentData = [];
 							}
@@ -628,7 +633,7 @@ export class GeneratorView extends ItemView {
 						new ArrayEditModal(
 							this.app,
 							opt.title || opt.name,
-							currentData,
+							currentData as unknown[],
 							(result) => {
 								target[opt.name] = result;
 								this.renderMiddleColumn();
@@ -646,7 +651,7 @@ export class GeneratorView extends ItemView {
 					)
 					.onChange((val) => {
 						try {
-							target[opt.name] = JSON.parse(val);
+							target[opt.name] = JSON.parse(val) as SettingValue;
 						} catch (e) {
 							// Silent failure
 						}
@@ -655,10 +660,13 @@ export class GeneratorView extends ItemView {
 			});
 		} else {
 			s.addText((text) => {
+				const current = target[opt.name];
 				text.setValue(
-					target[opt.name] ||
-						(opt.defaultValue === "无" ? "" : opt.defaultValue) ||
-						"",
+					current
+						? settingValueToString(current)
+						: opt.defaultValue === "无"
+							? ""
+							: opt.defaultValue,
 				).onChange((val) => (target[opt.name] = val));
 				handleFocus(text.inputEl);
 			});
@@ -758,7 +766,7 @@ export class GeneratorView extends ItemView {
 	}
 
 	openImportModal() {
-		new ImportModal(this.app, (file) => this.importTemplate(file), [
+		new ImportModal(this.app, (file) => { void this.importTemplate(file); }, [
 			this.platform,
 			"Sync",
 			"-TP-",
@@ -832,7 +840,7 @@ export class GeneratorView extends ItemView {
 			this.app,
 			this.plugin.settings.presets || [],
 			currentSettings,
-			(preset) => this.savePreset(preset),
+			(preset) => { void this.savePreset(preset); },
 		).open();
 	}
 
@@ -840,8 +848,8 @@ export class GeneratorView extends ItemView {
 		new PresetLoadModal(
 			this.app,
 			this.plugin.settings.presets || [],
-			(preset) => this.loadPreset(preset),
-			(presetId) => this.deletePreset(presetId),
+			(preset) => { void this.loadPreset(preset); },
+			(presetId) => { void this.deletePreset(presetId); },
 		).open();
 	}
 
@@ -857,7 +865,9 @@ export class GeneratorView extends ItemView {
 		this.platform = preset.platform;
 		this.rootSettings = { ...preset.rootSettings };
 		this.vaultSettings = { ...preset.vaultSettings };
-		this.folderSettings = JSON.parse(JSON.stringify(preset.folderSettings)); // Deep copy
+		this.folderSettings = JSON.parse(
+			JSON.stringify(preset.folderSettings),
+		) as FolderSetting[]; // Deep copy
 		this.importedFile = null; // Clear imported file context
 
 		// Update UI

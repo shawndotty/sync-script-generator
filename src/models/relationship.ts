@@ -1,4 +1,24 @@
-import { Platform, FolderSetting, FetchFolderSetting } from "../types/types";
+import {
+	Platform,
+	FolderSetting,
+	FetchFolderSetting,
+	SettingValue,
+} from "../types/types";
+
+/** 关系图只关心字符串设置值：在边界把动态设置集合统一成字符串记录。 */
+function asStringRecord(
+	source: Record<string, SettingValue>,
+): Record<string, string> {
+	const result: Record<string, string> = {};
+	for (const [key, value] of Object.entries(source)) {
+		if (typeof value === "string") result[key] = value;
+		else if (typeof value === "number" || typeof value === "boolean")
+			result[key] = String(value);
+		else if (value === null || value === undefined) result[key] = "";
+		else result[key] = JSON.stringify(value);
+	}
+	return result;
+}
 
 export interface RelationshipNode {
 	id: string;
@@ -32,8 +52,8 @@ function ensure<T>(arr: T[], item: T, predicate: (a: T, b: T) => boolean) {
 
 function pickRemoteLabelForSync(
 	platform: Platform,
-	root: Record<string, any>,
-	f: Record<string, any>,
+	root: Record<string, string>,
+	f: Record<string, string>,
 ) {
 	switch (platform) {
 		case "Airtable":
@@ -92,8 +112,8 @@ function pickRemoteLabelForSync(
 
 function pickRemoteLabelForFetch(
 	platform: Platform,
-	root: Record<string, any>,
-	f: Record<string, any>,
+	root: Record<string, string>,
+	f: Record<string, string>,
 ) {
 	// 与同步基本一致，但优先使用 fetch 侧字段命名（如 targetFolderPath）
 	return pickRemoteLabelForSync(platform, root, f);
@@ -101,8 +121,8 @@ function pickRemoteLabelForFetch(
 
 function pickRemoteLabelForSyncDownload(
 	platform: Platform,
-	root: Record<string, any>,
-	f: Record<string, any>,
+	root: Record<string, string>,
+	f: Record<string, string>,
 ) {
 	switch (platform) {
 		case "Airtable":
@@ -162,8 +182,7 @@ export function buildSyncGraphFromState(
 		const folderPath = (folder.folderName || "/").trim();
 		if (!folderPath) return;
 		const isSeparate =
-			(folder as any).separateMode === true ||
-			(folder as any).separateMode === "true";
+			folder.separateMode === true || folder.separateMode === "true";
 
 		const fNode: RelationshipNode = {
 			id: folderNodeId(folderPath),
@@ -177,12 +196,12 @@ export function buildSyncGraphFromState(
 			const uploadLabel = pickRemoteLabelForSync(
 				platform,
 				rootSettings,
-				folder,
+				asStringRecord(folder),
 			);
 			const downloadLabel = pickRemoteLabelForSyncDownload(
 				platform,
 				rootSettings,
-				folder,
+				asStringRecord(folder),
 			);
 
 			if (uploadLabel) {
@@ -236,7 +255,7 @@ export function buildSyncGraphFromState(
 			const remoteLabel = pickRemoteLabelForSync(
 				platform,
 				rootSettings,
-				folder,
+				asStringRecord(folder),
 			);
 			if (!remoteLabel) return;
 			const rNode: RelationshipNode = {
@@ -275,11 +294,11 @@ export function buildFetchGraphFromState(
 	const graph: RelationshipGraph = { nodes: [], edges: [] };
 
 	folderSettings.forEach((folder) => {
-		const folderPath = (folder as any).targetFolderPath || "/";
+		const folderPath = folder.targetFolderPath || "/";
 		const remoteLabel = pickRemoteLabelForFetch(
 			platform,
 			rootSettings,
-			folder,
+			asStringRecord(folder),
 		);
 		if (!folderPath || !remoteLabel) return;
 

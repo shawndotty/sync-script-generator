@@ -26,7 +26,7 @@ export function graphToMermaid(
 		const { platform, label } = parseRemoteNodeMeta(n.id, n.label || "");
 		const key = computeBaseGroupKey(platform, label);
 		if (!groups[key]) {
-			groups[key] = { title: key, nodes: [] as any };
+			groups[key] = { title: key, nodes: [] };
 		}
 		groups[key].nodes.push(n);
 	});

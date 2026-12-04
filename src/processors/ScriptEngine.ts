@@ -1,4 +1,11 @@
-import { Platform, FolderSetting } from "../types/types";
+import {
+	Platform,
+	FolderSetting,
+	SettingMap,
+	SettingValue,
+	ParsedScriptConfig,
+	settingValueToString,
+} from "../types/types";
 import { SYNC_OPTIONS } from "../models/constants";
 import { Notice } from "obsidian";
 
@@ -6,7 +13,7 @@ export class ScriptEngine {
 	static generate(
 		platform: Platform,
 		rootSettings: Record<string, string>,
-		vaultSettings: Record<string, any>,
+		vaultSettings: SettingMap,
 		folderSettings: FolderSetting[],
 		syncPlatform: "IOTO" | "obSyncWithMDB" = "IOTO",
 		prependContent: string = "",
@@ -77,7 +84,7 @@ export class ScriptEngine {
 				syncPlatform === "IOTO" ? "ioto-settings" : "ob-sync-with-mdb";
 			script += `const {${rootVars.join(
 				", ",
-			)}} = app.plugins.plugins[\"${pluginName}\"].settings;\n\n`;
+			)}} = app.plugins.plugins["${pluginName}"].settings;\n\n`;
 		}
 
 		script += `const ${varName} = {\n`;
@@ -199,7 +206,7 @@ export class ScriptEngine {
 						opt.defaultValue.startsWith("[")
 					) {
 						try {
-							val = JSON.parse(opt.defaultValue);
+							val = JSON.parse(opt.defaultValue) as SettingValue;
 						} catch (e) {
 							val = [];
 						}
@@ -210,7 +217,7 @@ export class ScriptEngine {
 					) {
 						isDefault = true;
 						try {
-							val = JSON.parse(opt.defaultValue);
+							val = JSON.parse(opt.defaultValue) as SettingValue;
 						} catch (e) {
 							val = {};
 						}
@@ -303,12 +310,12 @@ export class ScriptEngine {
 	static parse(content: string): {
 		platform: Platform | null;
 		rootSettings: Record<string, string>;
-		vaultSettings: Record<string, any>;
+		vaultSettings: SettingMap;
 		folderSettings: FolderSetting[];
 	} {
 		let platform: Platform | null = null;
 		let rootSettings: Record<string, string> = {};
-		let vaultSettings: Record<string, any> = {};
+		let vaultSettings: SettingMap = {};
 		let folderSettings: FolderSetting[] = [];
 
 		// 1. Detect Platform
@@ -356,7 +363,7 @@ export class ScriptEngine {
 				// Replace `...` with "..." and escape internal quotes/newlines
 				const sanitizedConfig = configStr.replace(
 					/`([\s\S]*?)`/g,
-					(match, p1) => {
+					(match: string, p1: string) => {
 						return (
 							'"' +
 							p1.replace(/"/g, '\\"').replace(/\n/g, "\\n") +
@@ -366,9 +373,14 @@ export class ScriptEngine {
 				);
 
 				try {
-					// Parse the sanitized object string
-					const configObj = new Function(
-						"return " + sanitizedConfig,
+					// Parse the sanitized object string. The argument is a
+					// trusted, already-sanitized configuration fragment.
+					// 解析的是已清洗的受信任配置片段，故保留 new Function。
+					const configObj = (
+						// eslint-disable-next-line @typescript-eslint/no-implied-eval
+						new Function(
+							"return " + sanitizedConfig,
+						) as () => ParsedScriptConfig
 					)();
 
 					// Extract Folder Settings (tables)
@@ -401,14 +413,14 @@ export class ScriptEngine {
 								if (val.includes("${")) continue;
 								rootSettings[key] = val;
 							} else if (val !== undefined && val !== null) {
-								rootSettings[key] = String(val);
+								rootSettings[key] = settingValueToString(val);
 							}
 						}
 					}
 				} catch (e) {
 					console.error("Failed to parse configuration object", e);
 					new Notice(
-						"Warning: Could not parse configuration from template.",
+						"Warning: could not parse configuration from template.",
 					);
 				}
 			}

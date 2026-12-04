@@ -6,7 +6,12 @@ import {
 	Notice,
 	DropdownComponent,
 } from "obsidian";
-import { ConfigPreset, Platform, SyncScriptSettings } from "../types/types";
+import {
+	ConfigPreset,
+	FolderSetting,
+	Platform,
+	SyncScriptSettings,
+} from "../types/types";
 import { t } from "../lang/helpers";
 
 export class PresetSaveModal extends Modal {
@@ -41,13 +46,12 @@ export class PresetSaveModal extends Modal {
 			cls: "preset-save-form",
 		});
 		const nameInput = new TextComponent(saveContainer);
-		nameInput.inputEl.style.width = "100%";
-		nameInput.inputEl.style.marginBottom = "10px";
+		nameInput.inputEl.setCssProps({ width: "100%", marginBottom: "10px" });
 		nameInput.setPlaceholder(t("PRESET_MANAGER_SAVE_PLACEHOLDER"));
 
 		const platformDropdown = new DropdownComponent(saveContainer);
 		// platformDropdown.selectEl.style.width = "100%";
-		platformDropdown.selectEl.style.marginBottom = "10px";
+		platformDropdown.selectEl.setCssProps({ marginBottom: "10px" });
 		const platforms: Platform[] = [
 			"Airtable",
 			"Feishu",
@@ -77,14 +81,14 @@ export class PresetSaveModal extends Modal {
 			}
 
 			const preset: ConfigPreset = {
-				id: Math.random().toString(36).substr(2, 9),
+				id: Math.random().toString(36).slice(2, 11),
 				name,
 				platform: platformDropdown.getValue() as Platform,
 				rootSettings: { ...this.currentSettings.rootSettings },
 				vaultSettings: { ...this.currentSettings.vaultSettings },
 				folderSettings: JSON.parse(
 					JSON.stringify(this.currentSettings.folderSettings),
-				), // Deep copy
+				) as FolderSetting[], // Deep copy
 				createdAt: Date.now(),
 				updatedAt: Date.now(),
 			};

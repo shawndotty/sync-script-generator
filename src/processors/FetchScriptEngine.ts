@@ -1,4 +1,11 @@
-import { Platform, FetchFolderSetting } from "../types/types";
+import {
+	Platform,
+	FetchFolderSetting,
+	SettingMap,
+	SettingValue,
+	ParsedScriptConfig,
+	settingValueToString,
+} from "../types/types";
 import { FETCH_OPTIONS } from "../models/constantsFetch";
 import { Notice } from "obsidian";
 
@@ -6,7 +13,7 @@ export class FetchScriptEngine {
 	static generate(
 		platform: Platform,
 		rootSettings: Record<string, string>,
-		vaultSettings: Record<string, any>,
+		vaultSettings: SettingMap,
 		folderSettings: FetchFolderSetting[],
 		syncPlatform: "IOTO" | "obSyncWithMDB" = "IOTO",
 		prependContent: string = "",
@@ -75,7 +82,7 @@ export class FetchScriptEngine {
 				syncPlatform === "IOTO" ? "ioto-settings" : "ob-sync-with-mdb";
 			script += `const {${rootVars.join(
 				", ",
-			)}} = app.plugins.plugins[\"${pluginName}\"].settings;\n\n`;
+			)}} = app.plugins.plugins["${pluginName}"].settings;\n\n`;
 		}
 
 		script += `const ${varName} = {\n`;
@@ -189,7 +196,7 @@ export class FetchScriptEngine {
 					) {
 						isDefault = true;
 						try {
-							val = JSON.parse(opt.defaultValue);
+							val = JSON.parse(opt.defaultValue) as SettingValue;
 						} catch (e) {
 							val = {};
 						}
@@ -282,12 +289,12 @@ export class FetchScriptEngine {
 	static parse(content: string): {
 		platform: Platform | null;
 		rootSettings: Record<string, string>;
-		vaultSettings: Record<string, string>;
+		vaultSettings: SettingMap;
 		folderSettings: FetchFolderSetting[];
 	} {
 		let platform: Platform | null = null;
 		let rootSettings: Record<string, string> = {};
-		let vaultSettings: Record<string, string> = {};
+		let vaultSettings: SettingMap = {};
 
 		let folderSettings: FetchFolderSetting[] = [];
 
@@ -336,7 +343,7 @@ export class FetchScriptEngine {
 				// Replace `...` with "..." and escape internal quotes/newlines
 				const sanitizedConfig = configStr.replace(
 					/`([\s\S]*?)`/g,
-					(match, p1) => {
+					(match: string, p1: string) => {
 						return (
 							'"' +
 							p1.replace(/"/g, '\\"').replace(/\n/g, "\\n") +
@@ -346,9 +353,14 @@ export class FetchScriptEngine {
 				);
 
 				try {
-					// Parse the sanitized object string
-					const configObj = new Function(
-						"return " + sanitizedConfig,
+					// Parse the sanitized object string. The argument is a
+					// trusted, already-sanitized configuration fragment.
+					// 解析的是已清洗的受信任配置片段，故保留 new Function。
+					const configObj = (
+						// eslint-disable-next-line @typescript-eslint/no-implied-eval
+						new Function(
+							"return " + sanitizedConfig,
+						) as () => ParsedScriptConfig
 					)();
 
 					// Extract Folder Settings (tables)
@@ -380,14 +392,14 @@ export class FetchScriptEngine {
 								if (val.includes("${")) continue;
 								rootSettings[key] = val;
 							} else if (val !== undefined && val !== null) {
-								rootSettings[key] = String(val);
+								rootSettings[key] = settingValueToString(val);
 							}
 						}
 					}
 				} catch (e) {
 					// console.error("Failed to parse configuration object", e);
 					new Notice(
-						"Warning: Could not parse configuration from template.",
+						"Warning: could not parse configuration from template.",
 					);
 				}
 			}

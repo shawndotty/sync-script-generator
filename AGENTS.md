@@ -37,8 +37,8 @@ npm run lint
     - `arrow-down-up`：打开 Sync Generator（Shift 点击会在新窗口打开）
     - `arrow-down-to-line`：打开 Fetch Generator（Shift 点击会在新窗口打开）
 - 命令（Command ID 稳定，尽量不要改名）：
-    - `open-sync-script-generator`
-    - `open-fetch-script-generator`
+    - `open-generator`（原名 `open-sync-script-generator`，2026-12-04 为消除 `no-plugin-id-in-command-id` 报错而改名；已绑定旧 ID 的热键需重设）
+    - `open-fetch-generator`（原名 `open-fetch-script-generator`，同上）
 
 ### 两类生成器（Sync / Fetch）
 

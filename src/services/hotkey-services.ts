@@ -1,5 +1,19 @@
-import { App, Modifier, Notice } from "obsidian";
+import { App, Command, Modifier, Notice } from "obsidian";
 import { t } from "../lang/helpers";
+
+/** Obsidian 内部热键管理器（非公开 API，只声明本插件用到的成员）。 */
+interface HotkeyManager {
+	customKeys: HotkeysConfig;
+	setHotkeys?: (commandId: string, hotkeys: HotkeyEntry[]) => void;
+	save: () => void;
+}
+
+type AppWithInternals = App & {
+	hotkeyManager?: HotkeyManager;
+	commands: App["commands"] & {
+		findCommand: (id: string) => Command | undefined;
+	};
+};
 
 export interface HotkeyEntry {
 	modifiers: Modifier[];
@@ -28,7 +42,7 @@ export class HotkeyService {
 		try {
 			if (await adapter.exists(hotkeysPath)) {
 				const content = await adapter.read(hotkeysPath);
-				const hotkeysConfig: HotkeysConfig = JSON.parse(content);
+				const hotkeysConfig = JSON.parse(content) as HotkeysConfig;
 
 				const commandId = `templater-obsidian:${templatePath}`;
 
@@ -59,7 +73,7 @@ export class HotkeyService {
 		try {
 			if (await adapter.exists(hotkeysPath)) {
 				const content = await adapter.read(hotkeysPath);
-				const hotkeysConfig: HotkeysConfig = JSON.parse(content);
+				const hotkeysConfig = JSON.parse(content) as HotkeysConfig;
 
 				for (const cmdId in hotkeysConfig) {
 					if (ignoreCommandId && cmdId === ignoreCommandId) continue;
@@ -96,7 +110,7 @@ export class HotkeyService {
 		key: string,
 	): Promise<void> {
 		const commandId = `templater-obsidian:${templatePath}`;
-		const hotkeyManager = (app as any).hotkeyManager;
+		const hotkeyManager = (app as AppWithInternals).hotkeyManager;
 
 		if (hotkeyManager) {
 			try {
@@ -131,9 +145,9 @@ export class HotkeyService {
 					const retryInterval = 100;
 
 					const applyHotkey = async (attempt: number) => {
-						const command = (app as any).commands.findCommand(
-							commandId,
-						);
+					const command = (app as AppWithInternals).commands.findCommand(
+						commandId,
+					);
 						if (command) {
 							if (hotkeyManager.setHotkeys) {
 								hotkeyManager.setHotkeys(commandId, hotkeys);
@@ -144,10 +158,9 @@ export class HotkeyService {
 								2000,
 							);
 						} else if (attempt < maxRetries) {
-							setTimeout(
-								() => applyHotkey(attempt + 1),
-								retryInterval,
-							);
+							setTimeout(() => {
+								void applyHotkey(attempt + 1);
+							}, retryInterval);
 						} else {
 							// console.warn(
 							// 	`Command ${commandId} not found after ${maxRetries} attempts`,
@@ -157,7 +170,7 @@ export class HotkeyService {
 						}
 					};
 
-					applyHotkey(0);
+					void applyHotkey(0);
 				}
 			} catch (error) {
 				// console.error("Failed to add hotkey via manager", error);

@@ -56,7 +56,7 @@ export interface ObSyncMDB {
 		};
 	};
 	// Other dynamic keys
-	[key: string]: any;
+	[key: string]: unknown;
 }
 
 interface ObSyncMDBPlugin {
@@ -71,14 +71,9 @@ export class ObSyncMDBService {
 	 * Get the IOTO Settings plugin instance if available
 	 */
 	private getPlugin(): ObSyncMDBPlugin | undefined {
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		const app = this.app as any;
-		if (!app.plugins || !app.plugins.plugins) {
-			return undefined;
-		}
-		return app.plugins.plugins["ob-sync-with-mdb"] as
-			| ObSyncMDBPlugin
-			| undefined;
+		const plugin = this.app.plugins.plugins["ob-sync-with-mdb"];
+		if (!plugin) return undefined;
+		return plugin as unknown as ObSyncMDBPlugin | undefined;
 	}
 
 	/**

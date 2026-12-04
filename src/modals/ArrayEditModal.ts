@@ -7,16 +7,16 @@ interface ArrayItem {
 }
 
 export class ArrayEditModal extends Modal {
-	private data: any[];
+	private data: unknown[];
 	private items: ArrayItem[];
-	private onSave: (result: any[]) => void;
+	private onSave: (result: unknown[]) => void;
 	private title: string;
 
 	constructor(
 		app: App,
 		title: string,
-		data: any[],
-		onSave: (result: any[]) => void,
+		data: unknown[],
+		onSave: (result: unknown[]) => void,
 	) {
 		super(app);
 		this.title = title;
@@ -25,14 +25,16 @@ export class ArrayEditModal extends Modal {
 		this.items = this.parseDataToItems(this.data);
 	}
 
-	private parseDataToItems(data: any[]): ArrayItem[] {
+	private parseDataToItems(data: unknown[]): ArrayItem[] {
 		return data.map((value) => {
-			let displayValue = value;
-			if (typeof value !== "string") {
-				displayValue = JSON.stringify(value);
+			let displayValue: string;
+			if (typeof value === "string") {
+				displayValue = value;
+			} else {
+				displayValue = JSON.stringify(value) ?? "null";
 			}
 			return {
-				id: Math.random().toString(36).substr(2, 9),
+				id: Math.random().toString(36).slice(2, 11),
 				value: displayValue,
 			};
 		});
@@ -59,7 +61,7 @@ export class ArrayEditModal extends Modal {
 			.setButtonText(t("ARRAY_EDIT_BTN_ADD_ITEM"))
 			.onClick(() => {
 				this.items.push({
-					id: Math.random().toString(36).substr(2, 9),
+					id: Math.random().toString(36).slice(2, 11),
 					value: "",
 				});
 				this.renderItems(itemsContainer);
@@ -115,7 +117,7 @@ export class ArrayEditModal extends Modal {
 	}
 
 	private save() {
-		const result: any[] = [];
+		const result: unknown[] = [];
 
 		for (const item of this.items) {
 			// Allow empty strings if desired, or skip? Assuming we want everything the user typed.
@@ -123,7 +125,7 @@ export class ArrayEditModal extends Modal {
 			// Let's keep them if they are explicitly added, unless they are completely empty and likely a mistake?
 			// User can delete if they don't want it.
 
-			let finalValue: any = item.value;
+			let finalValue: unknown = item.value;
 
 			// Try to parse JSON for array/object values or numbers/booleans
 			const trimmed = item.value.trim();
@@ -135,7 +137,7 @@ export class ArrayEditModal extends Modal {
 				(!isNaN(Number(trimmed)) && trimmed !== "")
 			) {
 				try {
-					finalValue = JSON.parse(trimmed);
+					finalValue = JSON.parse(trimmed) as unknown;
 				} catch (e) {
 					// Fallback to string
 					finalValue = item.value;
