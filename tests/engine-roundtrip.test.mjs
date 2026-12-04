@@ -27,6 +27,45 @@ for (const [type, Engine] of [['Sync', ScriptEngine], ['Fetch', FetchScriptEngin
 			assert.equal(Engine.generate(platform, result.rootSettings, result.vaultSettings, result.folderSettings), generated);
 		}
 	});
+
+	test(`${type} 模板字面量 Folder 生成恰好一层反引号`, () => {
+		const pathKey = type === 'Sync' ? 'folderName' : 'targetFolderPath';
+		const literal = type === 'Sync' ? '`${inputFolder}`' : '`${outcomeFolder}/IOTO-Docs`';
+		for (const platform of SUPPORTED_PLATFORMS) {
+			const generated = Engine.generate(platform, {}, {}, [{ [pathKey]: literal }]);
+			assert.ok(generated.includes(`${pathKey}: ${literal}`), `${platform}: 未生成单反引号字面量`);
+			assert.ok(!generated.includes(`${pathKey}: \`\``), `${platform}: 出现双反引号`);
+			assert.ok(!generated.includes(`${pathKey}: "${literal.slice(1, -1)}"`), `${platform}: 回退为双引号普通字符串`);
+		}
+	});
+
+	test(`${type} 模板字面量可二次 parse 且生成幂等`, () => {
+		const pathKey = type === 'Sync' ? 'folderName' : 'targetFolderPath';
+		const literal = type === 'Sync' ? '`${inputFolder}`' : '`${outcomeFolder}/IOTO-Docs`';
+		for (const platform of SUPPORTED_PLATFORMS) {
+			const generated = Engine.generate(platform, {}, {}, [{ [pathKey]: literal }]);
+			const parsed = Engine.parse(generated);
+			assert.equal(parsed.ok, true, `${platform}: ${parsed.error}`);
+			assert.equal(parsed.folderSettings[0][pathKey], literal, `${platform}: 二次 parse 值被改写`);
+			const regenerated = Engine.generate(platform, parsed.rootSettings, parsed.vaultSettings, parsed.folderSettings);
+			assert.equal(regenerated, generated, `${platform}: 二次生成不幂等`);
+		}
+	});
+
+	test(`${type} 裸插值兼容且普通字符串仍走 JSON.stringify`, () => {
+		const pathKey = type === 'Sync' ? 'folderName' : 'targetFolderPath';
+		const literal = type === 'Sync' ? '`${inputFolder}`' : '`${outcomeFolder}/IOTO-Docs`';
+		for (const platform of SUPPORTED_PLATFORMS) {
+			const bare = literal.slice(1, -1);
+			const bareGenerated = Engine.generate(platform, {}, {}, [{ [pathKey]: bare }]);
+			assert.ok(bareGenerated.includes(`${pathKey}: ${literal}`), `${platform}: 裸插值未补单反引号`);
+			const bareParsed = Engine.parse(bareGenerated);
+			assert.equal(bareParsed.ok, true, `${platform}: ${bareParsed.error}`);
+			const plain = '笔记 } /* 注释 */';
+			const plainGenerated = Engine.generate(platform, {}, {}, [{ [pathKey]: plain }]);
+			assert.ok(plainGenerated.includes(`${pathKey}: ${JSON.stringify(plain)}`), `${platform}: 普通字符串未走 JSON.stringify`);
+		}
+	});
 }
 
 test('Sync/Fetch 混用被拒绝且不返回部分配置', () => {

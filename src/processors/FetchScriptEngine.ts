@@ -8,6 +8,7 @@ import { FETCH_OPTIONS } from "../models/constantsFetch";
 import { getRootSettingKeys, isSupportedPlatform } from "../models/platform-registry";
 import { isAttachmentField, normalizeAttachmentSettings, serializeAttachmentValue } from "../models/attachment-settings";
 import { parseConfigContent } from "./parse-config";
+import { renderStringValue } from "./render-value";
 
 export class FetchScriptEngine {
 	static generate(
@@ -159,8 +160,8 @@ export class FetchScriptEngine {
 						return;
 					}
 					const renderedVal =
-						typeof val === "string" && /^\$\{.*\}$/.test(val)
-							? "`" + val + "`"
+						typeof val === "string"
+							? renderStringValue(val)
 							: JSON.stringify(val, null, 4);
 					script +=
 						"            " +
