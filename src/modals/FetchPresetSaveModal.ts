@@ -4,7 +4,6 @@ import {
 	ButtonComponent,
 	TextComponent,
 	Notice,
-	DropdownComponent,
 } from "obsidian";
 import {
 	FetchConfigPreset,
@@ -51,20 +50,10 @@ export class FetchPresetSaveModal extends Modal {
 		nameInput.inputEl.setCssProps({ width: "100%", marginBottom: "10px" });
 		nameInput.setPlaceholder(t("FETCH_PRESET_MANAGER_SAVE_PLACEHOLDER"));
 
-		const platformDropdown = new DropdownComponent(saveContainer);
-		platformDropdown.selectEl.setCssProps({ marginBottom: "10px" });
-		const platforms: Platform[] = [
-			"Airtable",
-			"Feishu",
-			"Vika",
-			"Lark",
-			"WPS",
-			"Ding",
-		];
-		platformDropdown.addOptions(
-			Object.fromEntries(platforms.map((p) => [p, p])),
-		);
-		platformDropdown.setValue(this.currentSettings.platform);
+		saveContainer.createEl("p", {
+			text: `当前平台：${this.currentSettings.platform}（跨平台请使用“迁移预设”）`,
+			attr: { style: "margin-bottom:10px" },
+		});
 
 		const saveButton = new ButtonComponent(saveContainer);
 		saveButton.setButtonText(t("FETCH_PRESET_MANAGER_SAVE_BTN")).setCta();
@@ -84,8 +73,9 @@ export class FetchPresetSaveModal extends Modal {
 			const preset: FetchConfigPreset = {
 				id: Math.random().toString(36).slice(2, 11),
 				name,
-				platform: platformDropdown.getValue() as Platform,
+				platform: this.currentSettings.platform,
 				rootSettings: { ...this.currentSettings.rootSettings },
+				vaultSettings: { ...this.currentSettings.vaultSettings },
 				folderSettings: JSON.parse(
 					JSON.stringify(this.currentSettings.folderSettings),
 				) as FolderSetting[], // Deep copy

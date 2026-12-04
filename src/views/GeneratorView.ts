@@ -25,11 +25,14 @@ import { ScriptEngine } from "../processors/ScriptEngine";
 import { FolderPickerModal } from "../ui/pickers/folder-picker";
 import { PresetLoadModal } from "../modals/PresetLoadModal";
 import { PresetSaveModal } from "../modals/PresetSaveModal";
+import { PresetMigrationModal } from "../modals/PresetMigrationModal";
+import { normalizePreset } from "../models/preset-normalize";
 import SyncScriptGeneratorPlugin from "../main";
 import { t } from "../lang/helpers";
 import { buildSyncGraphFromState } from "../models/relationship";
 import { graphToMermaid } from "../utils/mermaid";
 import { RelationshipDiagramModal } from "../modals/RelationshipDiagramModal";
+import { SUPPORTED_PLATFORMS } from "../models/platform-registry";
 
 export class GeneratorView extends ItemView {
 	platform: Platform = "Airtable";
@@ -123,17 +126,7 @@ export class GeneratorView extends ItemView {
 				? "platform-list platform-list-collapsed"
 				: "platform-list",
 		});
-		const platforms: Platform[] = [
-			"Airtable",
-			"Notion",
-			"Feishu",
-			"Ding",
-			"Baserow",
-			"Vika",
-			"Lark",
-			"NocoDB",
-			"WPS",
-		];
+		const platforms: Platform[] = [...SUPPORTED_PLATFORMS];
 		platforms.forEach((p) => {
 			const label = this.platformListCollapsed ? p.charAt(0) : p;
 			const item = list.createEl("li", {
@@ -198,6 +191,11 @@ export class GeneratorView extends ItemView {
 			.setIcon("bookmark")
 			.setTooltip(t("GENERATOR_VIEW_BTN_PRESETS"))
 			.onClick(() => this.openPresetLoadModal());
+
+		new ButtonComponent(actionBar)
+			.setButtonText("迁移预设")
+			.setIcon("arrow-right-left")
+			.onClick(() => this.openPresetMigration());
 
 		new ButtonComponent(actionBar)
 			.setButtonText(t("GENERATOR_VIEW_BTN_SAVE_PRESET"))
@@ -828,6 +826,14 @@ export class GeneratorView extends ItemView {
 		).open();
 	}
 
+	openPresetMigration() {
+		const now = Date.now();
+		const source: ConfigPreset = { id: "migration", name: "当前配置", platform: this.platform, rootSettings: this.rootSettings, vaultSettings: this.vaultSettings, folderSettings: this.folderSettings, createdAt: now, updatedAt: now };
+		new PresetMigrationModal(this.app, source, "Sync", (preset) => {
+			void this.savePreset(preset as ConfigPreset).then(() => this.loadPreset(preset as ConfigPreset));
+		}).open();
+	}
+
 	openPresetSaveModal() {
 		const currentSettings = {
 			platform: this.platform,
@@ -854,6 +860,8 @@ export class GeneratorView extends ItemView {
 	}
 
 	async savePreset(preset: ConfigPreset) {
+		try { preset = normalizePreset(preset, "Sync"); }
+		catch (error) { new Notice(`预设未保存：${String(error)}`); return; }
 		if (!this.plugin.settings.presets) {
 			this.plugin.settings.presets = [];
 		}
@@ -862,12 +870,12 @@ export class GeneratorView extends ItemView {
 	}
 
 	async loadPreset(preset: ConfigPreset) {
+		try { preset = normalizePreset(preset, "Sync"); }
+		catch (error) { new Notice(`预设无法加载：${String(error)}`); return; }
 		this.platform = preset.platform;
 		this.rootSettings = { ...preset.rootSettings };
 		this.vaultSettings = { ...preset.vaultSettings };
-		this.folderSettings = JSON.parse(
-			JSON.stringify(preset.folderSettings),
-		) as FolderSetting[]; // Deep copy
+		this.folderSettings = JSON.parse(JSON.stringify(preset.folderSettings)) as FolderSetting[];
 		this.importedFile = null; // Clear imported file context
 
 		// Update UI

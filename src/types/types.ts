@@ -110,6 +110,7 @@ export interface ConfigPreset {
 export interface FetchScriptSettings {
 	platform: Platform;
 	rootSettings: Record<string, string>;
+	vaultSettings: SettingMap;
 	folderSettings: FetchFolderSetting[];
 }
 
@@ -118,7 +119,8 @@ export interface FetchConfigPreset {
 	name: string;
 	platform: Platform;
 	rootSettings: Record<string, string>;
-	folderSettings: FolderSetting[];
+	vaultSettings: SettingMap;
+	folderSettings: FetchFolderSetting[];
 	createdAt: number;
 	updatedAt: number;
 }

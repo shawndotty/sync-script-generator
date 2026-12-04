@@ -8,6 +8,7 @@ import {
 } from "../types/types";
 import { SYNC_OPTIONS } from "../models/constants";
 import { Notice } from "obsidian";
+import { getRootSettingKeys, isSupportedPlatform } from "../models/platform-registry";
 
 export class ScriptEngine {
 	static generate(
@@ -18,6 +19,7 @@ export class ScriptEngine {
 		syncPlatform: "IOTO" | "obSyncWithMDB" = "IOTO",
 		prependContent: string = "",
 	): string {
+		if (!isSupportedPlatform(platform)) throw new Error(`不支持的平台: ${platform}`);
 		const varName = platform.toLowerCase();
 		let script = "";
 
@@ -28,57 +30,8 @@ export class ScriptEngine {
 		script += `** for: ${varName}\n`;
 		script += `*/\n\n`;
 
-		// Root variables mapping
-		const platformRootVars: Record<Platform, string[]> = {
-			Airtable: [
-				"airtableAPIKeyForSync",
-				"airtableBaseIDForSync",
-				"airtableTableIDForSync",
-			],
-			Baserow: [
-				"baserowAPIKeyForSync",
-				"baserowBaseIDForSync",
-				"baserowTableIDForSync",
-				"baserowUserEmailForSync",
-				"baserowUserPasswordForSync",
-			],
-			NocoDB: [
-				"nocodbAPIKeyForSync",
-				"nocodbWorkspaceIDForSync",
-				"nocodbBaseIDForSync",
-				"nocodbTableIDForSync",
-			],
-			Feishu: [
-				"feishuAppIDForSync",
-				"feishuAppSecretForSync",
-				"feishuBaseIDForSync",
-				"feishuTableIDForSync",
-			],
-			Vika: ["vikaAPIKeyForSync", "vikaTableIDForSync"],
-			Lark: [
-				"larkAppIDForSync",
-				"larkAppSecretForSync",
-				"larkBaseIDForSync",
-				"larkTableIDForSync",
-			],
-			WPS: [
-				"wpsAppIDForSync",
-				"wpsAppSecretForSync",
-				"wpsBaseIDForSync",
-				"wpsTableIDForSync",
-			],
-			Ding: [
-				"dingAppIDForSync",
-				"dingAppSecretForSync",
-				"dingBaseIDForSync",
-				"dingTableIDForSync",
-				"dingViewIDForSync",
-				"dingUserIDForSync",
-			],
-			Notion: ["notionAPIKeyForSync", "notionDataSourceIDForSync"],
-		};
-
-		const rootVars = platformRootVars[platform] || [];
+		const rootMapping = getRootSettingKeys("Sync", platform);
+		const rootVars = [...new Set(Object.values(rootMapping))];
 		if (rootVars.length > 0) {
 			const pluginName =
 				syncPlatform === "IOTO" ? "ioto-settings" : "ob-sync-with-mdb";
@@ -94,81 +47,7 @@ export class ScriptEngine {
 			(o) => o.level === "Root" && o.platforms.includes(platform),
 		);
 		rootOptions.forEach((opt) => {
-			const pick = (m: Partial<Record<string, string>>) =>
-				m[platform] ?? "";
-			const varMapping: Record<string, string> = {
-				apiKey: pick({
-					Airtable: "airtableAPIKeyForSync",
-					Baserow: "baserowAPIKeyForSync",
-					Vika: "vikaAPIKeyForSync",
-					NocoDB: "nocodbAPIKeyForSync",
-					Notion: "notionAPIKeyForSync",
-				}),
-				defaultWorkspaceID: pick({
-					NocoDB: "nocodbWorkspaceIDForSync",
-				}),
-				defaultBaseID: pick({
-					Airtable: "airtableBaseIDForSync",
-					Baserow: "baserowBaseIDForSync",
-					NocoDB: "nocodbBaseIDForSync",
-					Ding: "dingBaseIDForSync",
-				}),
-				defaultTableID: pick({
-					Airtable: "airtableTableIDForSync",
-					Feishu: "feishuTableIDForSync",
-					Lark: "larkTableIDForSync",
-					WPS: "wpsTableIDForSync",
-					Ding: "dingTableIDForSync",
-					Vika: "vikaTableIDForSync",
-					Baserow: "baserowTableIDForSync",
-					NocoDB: "nocodbTableIDForSync",
-				}),
-				appID: pick({
-					Feishu: "feishuAppIDForSync",
-					Lark: "larkAppIDForSync",
-					WPS: "wpsAppIDForSync",
-					Ding: "dingAppIDForSync",
-				}),
-				appSecret: pick({
-					Feishu: "feishuAppSecretForSync",
-					Lark: "larkAppSecretForSync",
-					Ding: "dingAppSecretForSync",
-				}),
-				defaultAppToken: pick({
-					Feishu: "feishuBaseIDForSync",
-					Lark: "larkBaseIDForSync",
-				}),
-				appKey: pick({
-					WPS: "wpsAppSecretForSync",
-				}),
-				accessToken: pick({
-					WPS: "wpsUserTokenForSync",
-				}),
-				defaultFileID: pick({
-					WPS: "wpsBaseIDForSync",
-				}),
-				defaultSheetID: pick({
-					WPS: "wpsTableIDForSync",
-					Ding: "dingTableIDForSync",
-				}),
-				defaultDataSourceID: pick({
-					Notion: "notionDataSourceIDForSync",
-				}),
-				defaultViewID: pick({
-					Ding: "dingViewIDForSync",
-				}),
-				userID: pick({
-					Ding: "dingUserIDForSync",
-				}),
-				email: pick({
-					Baserow: "baserowUserEmailForSync",
-				}),
-				password: pick({
-					Baserow: "baserowUserPasswordForSync",
-				}),
-			};
-
-			const mappedVar = varMapping[opt.name];
+			const mappedVar = rootMapping[opt.name];
 
 			const userVal = rootSettings[opt.name];
 

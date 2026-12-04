@@ -26,12 +26,15 @@ import { FetchScriptEngine } from "../processors/FetchScriptEngine";
 import { FolderPickerModal } from "../ui/pickers/folder-picker";
 import { FetchPresetLoadModal } from "../modals/FetchPresetLoadModal";
 import { FetchPresetSaveModal } from "../modals/FetchPresetSaveModal";
+import { PresetMigrationModal } from "../modals/PresetMigrationModal";
+import { normalizePreset } from "../models/preset-normalize";
 import SyncScriptGeneratorPlugin from "../main";
 import { t } from "../lang/helpers";
 import { ObjectEditModal } from "../modals/ObjectEditModal";
 import { buildFetchGraphFromState } from "../models/relationship";
 import { graphToMermaid } from "../utils/mermaid";
 import { RelationshipDiagramModal } from "../modals/RelationshipDiagramModal";
+import { SUPPORTED_PLATFORMS } from "../models/platform-registry";
 
 export class FetchGeneratorView extends ItemView {
 	platform: Platform = "Airtable";
@@ -125,17 +128,7 @@ export class FetchGeneratorView extends ItemView {
 				? "platform-list platform-list-collapsed"
 				: "platform-list",
 		});
-		const platforms: Platform[] = [
-			"Airtable",
-			"Notion",
-			"Feishu",
-			"Ding",
-			"Baserow",
-			"Vika",
-			"Lark",
-			"NocoDB",
-			"WPS",
-		];
+		const platforms: Platform[] = [...SUPPORTED_PLATFORMS];
 
 		platforms.forEach((p) => {
 			const label = this.platformListCollapsed ? p.charAt(0) : p;
@@ -201,6 +194,11 @@ export class FetchGeneratorView extends ItemView {
 			.setIcon("bookmark")
 			.setTooltip(t("FETCH_GENERATOR_VIEW_BTN_PRESETS"))
 			.onClick(() => this.openPresetLoadModal());
+
+		new ButtonComponent(actionBar)
+			.setButtonText("迁移预设")
+			.setIcon("arrow-right-left")
+			.onClick(() => this.openPresetMigration());
 
 		new ButtonComponent(actionBar)
 			.setButtonText(t("FETCH_GENERATOR_VIEW_BTN_SAVE_PRESET"))
@@ -667,10 +665,19 @@ export class FetchGeneratorView extends ItemView {
 		).open();
 	}
 
+	openPresetMigration() {
+		const now = Date.now();
+		const source: FetchConfigPreset = { id: "migration", name: "当前配置", platform: this.platform, rootSettings: this.rootSettings, vaultSettings: this.vaultSettings, folderSettings: this.folderSettings, createdAt: now, updatedAt: now };
+		new PresetMigrationModal(this.app, source, "Fetch", (preset) => {
+			void this.savePreset(preset as FetchConfigPreset).then(() => this.loadPreset(preset as FetchConfigPreset));
+		}).open();
+	}
+
 	openPresetSaveModal() {
 		const currentSettings = {
 			platform: this.platform,
 			rootSettings: this.rootSettings,
+			vaultSettings: this.vaultSettings,
 			folderSettings: this.folderSettings,
 		};
 
@@ -692,6 +699,8 @@ export class FetchGeneratorView extends ItemView {
 	}
 
 	async savePreset(preset: FetchConfigPreset) {
+		try { preset = normalizePreset(preset, "Fetch"); }
+		catch (error) { new Notice(`预设未保存：${String(error)}`); return; }
 		if (!this.plugin.settings.fetchPresets) {
 			this.plugin.settings.fetchPresets = [];
 		}
@@ -700,8 +709,11 @@ export class FetchGeneratorView extends ItemView {
 	}
 
 	async loadPreset(preset: FetchConfigPreset) {
+		try { preset = normalizePreset(preset, "Fetch"); }
+		catch (error) { new Notice(`预设无法加载：${String(error)}`); return; }
 		this.platform = preset.platform;
 		this.rootSettings = { ...preset.rootSettings };
+		this.vaultSettings = { ...preset.vaultSettings };
 		this.folderSettings = JSON.parse(
 			JSON.stringify(preset.folderSettings),
 		) as FetchFolderSetting[]; // Deep copy

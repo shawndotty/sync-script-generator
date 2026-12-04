@@ -5,6 +5,7 @@ import { ImportModal } from "./modals/ImportModal";
 import { t, TranslationKey } from "./lang/helpers";
 import { TabbedSettings } from "ui/tabbed-settings";
 import { FolderPickerModal } from "ui/pickers/folder-picker";
+import { SUPPORTED_PLATFORMS } from "./models/platform-registry";
 
 export interface SyncScriptGeneratorSettings {
 	mySetting: string;
@@ -118,16 +119,7 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 		Notion: "defaultFetchTemplateNotion",
 	};
 
-	private readonly platforms: Platform[] = [
-		"Airtable",
-		"Feishu",
-		"Vika",
-		"Lark",
-		"WPS",
-		"Ding",
-		"Baserow",
-		"NocoDB",
-	];
+	private readonly platforms: Platform[] = [...SUPPORTED_PLATFORMS];
 
 	constructor(app: App, plugin: SyncScriptGeneratorPlugin) {
 		super(app, plugin);

@@ -8,6 +8,7 @@ import {
 } from "../types/types";
 import { FETCH_OPTIONS } from "../models/constantsFetch";
 import { Notice } from "obsidian";
+import { getRootSettingKeys, isSupportedPlatform } from "../models/platform-registry";
 
 export class FetchScriptEngine {
 	static generate(
@@ -18,6 +19,7 @@ export class FetchScriptEngine {
 		syncPlatform: "IOTO" | "obSyncWithMDB" = "IOTO",
 		prependContent: string = "",
 	): string {
+		if (!isSupportedPlatform(platform)) throw new Error(`不支持的平台: ${platform}`);
 		const varName = platform.toLowerCase();
 		let script = "";
 
@@ -28,55 +30,8 @@ export class FetchScriptEngine {
 		script += `** for: ${varName}\n`;
 		script += `*/\n\n`;
 
-		// Root variables mapping
-		const platformRootVars: Record<Platform, string[]> = {
-			Airtable: [
-				"airtableAPIKeyForFetch",
-				"airtableBaseIDForFetch",
-				"airtableTableIDForFetch",
-			],
-			Baserow: [
-				"baserowAPIKeyForFetch",
-				"baserowBaseIDForFetch",
-				"baserowTableIDForFetch",
-			],
-			Feishu: [
-				"feishuAppIDForFetch",
-				"feishuAppSecretForFetch",
-				"feishuBaseIDForFetch",
-				"feishuTableIDForFetch",
-			],
-			Vika: ["vikaAPIKeyForFetch", "vikaTableIDForFetch"],
-			Lark: [
-				"larkAppIDForFetch",
-				"larkAppSecretForFetch",
-				"larkBaseIDForFetch",
-				"larkTableIDForFetch",
-			],
-			WPS: [
-				"wpsAppIDForFetch",
-				"wpsAppSecretForFetch",
-				"wpsUserTokenForFetch",
-				"wpsBaseIDForFetch",
-				"wpsTableIDForFetch",
-			],
-			Ding: [
-				"dingAppIDForFetch",
-				"dingAppSecretForFetch",
-				"dingBaseIDForFetch",
-				"dingTableIDForFetch",
-				"dingViewIDForFetch",
-				"dingUserIDForFetch",
-			],
-			NocoDB: [
-				"nocodbAPIKeyForFetch",
-				"nocodbBaseIDForFetch",
-				"nocodbTableIDForFetch",
-			],
-			Notion: ["notionAPIKeyForFetch", "notionDataSourceForFetch"],
-		};
-
-		const rootVars = platformRootVars[platform] || [];
+		const rootMapping = getRootSettingKeys("Fetch", platform);
+		const rootVars = [...new Set(Object.values(rootMapping))];
 		if (rootVars.length > 0) {
 			const pluginName =
 				syncPlatform === "IOTO" ? "ioto-settings" : "ob-sync-with-mdb";
@@ -92,72 +47,7 @@ export class FetchScriptEngine {
 			(o) => o.level === "Root" && o.platforms.includes(platform),
 		);
 		rootOptions.forEach((opt) => {
-			const pick = (m: Partial<Record<string, string>>) =>
-				m[platform] ?? "";
-			const varMapping: Record<string, string> = {
-				apiKey: pick({
-					Airtable: "airtableAPIKeyForFetch",
-					Baserow: "baserowAPIKeyForFetch",
-					NocoDB: "nocodbAPIKeyForFetch",
-					Vika: "vikaAPIKeyForFetch",
-					Notion: "notionAPIKeyForFetch",
-				}),
-				defaultBaseID: pick({
-					Airtable: "airtableBaseIDForFetch",
-					Baserow: "baserowBaseIDForFetch",
-					NocoDB: "nocodbBaseIDForFetch",
-					Ding: "dingBaseIDForFetch",
-				}),
-				defaultTableID: pick({
-					Airtable: "airtableTableIDForFetch",
-					Feishu: "feishuTableIDForFetch",
-					Lark: "larkTableIDForFetch",
-					WPS: "wpsTableIDForFetch",
-					Ding: "dingTableIDForFetch",
-					Vika: "vikaTableIDForFetch",
-					Baserow: "baserowTableIDForFetch",
-					NocoDB: "nocodbTableIDForFetch",
-				}),
-				appID: pick({
-					Feishu: "feishuAppIDForFetch",
-					Lark: "larkAppIDForFetch",
-					WPS: "wpsAppIDForFetch",
-					Ding: "dingAppIDForFetch",
-				}),
-				appSecret: pick({
-					Feishu: "feishuAppSecretForFetch",
-					Lark: "larkAppSecretForFetch",
-					WPS: "wpsAppSecretForFetch",
-					Ding: "dingAppSecretForFetch",
-				}),
-				appKey: pick({
-					WPS: "wpsAppSecretForFetch",
-				}),
-				accessToken: pick({
-					WPS: "wpsUserTokenForFetch",
-				}),
-				defaultAppToken: pick({
-					Feishu: "feishuBaseIDForFetch",
-					Lark: "larkBaseIDForFetch",
-				}),
-				defaultFileID: pick({
-					WPS: "wpsBaseIDForFetch",
-				}),
-				defaultSheetID: pick({
-					WPS: "wpsTableIDForFetch",
-					Ding: "dingTableIDForFetch",
-				}),
-				defaultViewID: pick({
-					Ding: "dingViewIDForFetch",
-				}),
-				userID: pick({
-					Ding: "dingUserIDForFetch",
-				}),
-				defaultDataSourceID: pick({
-					Notion: "notionDataSourceIDForFetch",
-				}),
-			};
-			const mappedVar = varMapping[opt.name];
+			const mappedVar = rootMapping[opt.name];
 
 			const userVal = rootSettings[opt.name];
 
