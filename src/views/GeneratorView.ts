@@ -28,7 +28,7 @@ import { PresetLoadModal } from "../modals/PresetLoadModal";
 import { PresetSaveModal } from "../modals/PresetSaveModal";
 import { PresetMigrationModal } from "../modals/PresetMigrationModal";
 import { normalizePreset } from "../models/preset-normalize";
-import { checkExecutionAvailability } from "../services/execution-services";
+import { checkExecutionAvailability, checkExecutionScriptFile, getExecutionWarnings } from "../services/execution-services";
 import { confirmAction } from "../modals/ConfirmationModal";
 import { DraftController, type GeneratorDraft } from "../services/draft-service";
 import SyncScriptGeneratorPlugin from "../main";
@@ -843,14 +843,16 @@ export class GeneratorView extends ItemView {
 	}
 
 	async generateScript() {
-		const check = checkExecutionAvailability(this.app, this.plugin.settings.syncPlatform || "IOTO", "Sync", this.platform);
+		const executor = this.plugin.settings.syncPlatform || "IOTO";
+		const check = checkExecutionAvailability(this.app, executor, "Sync", this.platform);
 		if (!check.available) {
 			new Notice(`请先安装并启用执行插件 ${check.pluginId}，再生成脚本`);
 			return;
 		}
-		if (check.missingKeys.length || !check.methodAvailable) {
-			const details = [...check.missingKeys.map((key) => `缺少设置键 ${key}`), ...(!check.methodAvailable ? [`运行态缺少 ObSync${this.platform} 方法`] : [])].join("；");
-			if (await confirmAction(this.app, "执行端能力不完整", `${details}。仍要生成脱离当前环境的脚本吗？`, "仍然生成")) this.openPreview();
+		const scriptFile = await checkExecutionScriptFile(this.app, executor, this.platform);
+		const warnings = getExecutionWarnings(check, scriptFile);
+		if (warnings.length) {
+			if (await confirmAction(this.app, "执行端检查提示", `${warnings.join("；")}。仍要生成脱离当前环境的脚本吗？`, "仍然生成")) this.openPreview();
 			return;
 		}
 		this.openPreview();
