@@ -8,7 +8,6 @@ import {
 import {
 	FetchConfigPreset,
 	FolderSetting,
-	Platform,
 	FetchScriptSettings,
 } from "../types/types";
 import { t } from "../lang/helpers";

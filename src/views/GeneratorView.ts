@@ -22,6 +22,7 @@ import { ScriptPreviewModal } from "../modals/ScriptPreviewModal";
 import { ObjectEditModal } from "../modals/ObjectEditModal";
 import { ArrayEditModal } from "../modals/ArrayEditModal";
 import { ScriptEngine } from "../processors/ScriptEngine";
+import type { TemplateSource } from "../processors/parse-config";
 import { FolderPickerModal } from "../ui/pickers/folder-picker";
 import { PresetLoadModal } from "../modals/PresetLoadModal";
 import { PresetSaveModal } from "../modals/PresetSaveModal";
@@ -41,6 +42,7 @@ export class GeneratorView extends ItemView {
 	folderSettings: FolderSetting[] = [];
 	activeOption: SyncOption | null = null;
 	importedFile: TFile | null = null;
+	source: TemplateSource | null = null;
 	activeTab: "Root" | "Vault" | "Folder" = "Root";
 	plugin: SyncScriptGeneratorPlugin;
 	platformListCollapsed = false;
@@ -139,6 +141,7 @@ export class GeneratorView extends ItemView {
 				this.platform = p;
 				// Reset imported file context when switching platforms manually
 				this.importedFile = null;
+				this.source = null;
 				this.rootSettings = {};
 				this.vaultSettings = {};
 				this.folderSettings = [];
@@ -772,23 +775,23 @@ export class GeneratorView extends ItemView {
 	}
 
 	async importTemplate(file: TFile) {
-		const content = await this.app.vault.read(file);
-		this.importedFile = file;
+		let content: string;
+		try { content = await this.app.vault.read(file); }
+		catch (error) { new Notice(`无法读取模板：${String(error)}`); return; }
+		const result = ScriptEngine.parse(content, file.path, file.stat.mtime);
 
-		const result = ScriptEngine.parse(content);
-
-		if (result.platform) {
+		if (result.ok) {
 			this.platform = result.platform;
 			this.rootSettings = result.rootSettings;
 			this.vaultSettings = result.vaultSettings;
 			this.folderSettings = result.folderSettings;
-
-			new Notice(
-				t("GENERATOR_VIEW_NOTICE_IMPORTED").replace(
-					"${file}",
-					file.basename,
-				),
-			);
+			this.importedFile = file;
+			this.source = result.source;
+			const message = result.unsafeUpdate
+				? `${file.basename}：含未知字段，仅可查看/另存副本，不能直接覆盖`
+				: t("GENERATOR_VIEW_NOTICE_IMPORTED").replace("${file}", file.basename);
+			new Notice(message);
+			for (const warning of result.warnings) new Notice(warning);
 
 			// Update UI list active state
 			const platformList =
@@ -803,7 +806,7 @@ export class GeneratorView extends ItemView {
 
 			this.renderMiddleColumn();
 		} else {
-			new Notice(t("GENERATOR_VIEW_NOTICE_NO_PLATFORM"));
+			new Notice(`导入失败：${result.error}`);
 		}
 	}
 
@@ -876,7 +879,8 @@ export class GeneratorView extends ItemView {
 		this.rootSettings = { ...preset.rootSettings };
 		this.vaultSettings = { ...preset.vaultSettings };
 		this.folderSettings = JSON.parse(JSON.stringify(preset.folderSettings)) as FolderSetting[];
-		this.importedFile = null; // Clear imported file context
+		this.importedFile = null;
+		this.source = null;
 
 		// Update UI
 		const platformList = this.containerEl.querySelector(".platform-list");

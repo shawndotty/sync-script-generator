@@ -3,12 +3,10 @@ import {
 	FetchFolderSetting,
 	SettingMap,
 	SettingValue,
-	ParsedScriptConfig,
-	settingValueToString,
 } from "../types/types";
 import { FETCH_OPTIONS } from "../models/constantsFetch";
-import { Notice } from "obsidian";
 import { getRootSettingKeys, isSupportedPlatform } from "../models/platform-registry";
+import { parseConfigContent } from "./parse-config";
 
 export class FetchScriptEngine {
 	static generate(
@@ -19,7 +17,8 @@ export class FetchScriptEngine {
 		syncPlatform: "IOTO" | "obSyncWithMDB" = "IOTO",
 		prependContent: string = "",
 	): string {
-		if (!isSupportedPlatform(platform)) throw new Error(`不支持的平台: ${platform}`);
+		const candidate: unknown = platform;
+		if (!isSupportedPlatform(candidate)) throw new Error("不支持的平台");
 		const varName = platform.toLowerCase();
 		let script = "";
 
@@ -176,140 +175,10 @@ export class FetchScriptEngine {
 		return "<%*\n" + formatted + "\n_%>";
 	}
 
-	static parse(content: string): {
-		platform: Platform | null;
-		rootSettings: Record<string, string>;
-		vaultSettings: SettingMap;
-		folderSettings: FetchFolderSetting[];
-	} {
-		let platform: Platform | null = null;
-		let rootSettings: Record<string, string> = {};
-		let vaultSettings: SettingMap = {};
-
-		let folderSettings: FetchFolderSetting[] = [];
-
-		// 1. Detect Platform
-		const platformMatch = content.match(/await tp\.user\.ObSync(\w+)\(/);
-		if (platformMatch && platformMatch[1]) {
-			const parsedPlatform = platformMatch[1] as Platform;
-			if (
-				[
-					"Airtable",
-					"Notion",
-					"Feishu",
-					"Vika",
-					"Lark",
-					"WPS",
-					"Ding",
-					"Baserow",
-					"NocoDB",
-				].includes(parsedPlatform)
-			) {
-				platform = parsedPlatform;
-			}
-		}
-
-		if (!platform)
-			return { platform, rootSettings, vaultSettings, folderSettings };
-
-		// 2. Extract Main Config Object
-		const varName = platform.toLowerCase();
-		const configBlockRegex = new RegExp(
-			`const ${varName}\\s*=\\s*\\{`,
-			"m",
-		);
-
-		const match = content.match(configBlockRegex);
-
-		if (match) {
-			const startObj = match.index! + match[0].length - 1; // index of '{'
-
-			const endObj = this.findMatchingBracket(content, startObj);
-
-			if (endObj !== -1) {
-				const configStr = content.substring(startObj, endObj + 1);
-
-				// Sanitize template literals to strings to avoid ReferenceError
-				// Replace `...` with "..." and escape internal quotes/newlines
-				const sanitizedConfig = configStr.replace(
-					/`([\s\S]*?)`/g,
-					(match: string, p1: string) => {
-						return (
-							'"' +
-							p1.replace(/"/g, '\\"').replace(/\n/g, "\\n") +
-							'"'
-						);
-					},
-				);
-
-				try {
-					// Parse the sanitized object string. The argument is a
-					// trusted, already-sanitized configuration fragment.
-					// 解析的是已清洗的受信任配置片段，故保留 new Function。
-					const configObj = (
-						// eslint-disable-next-line @typescript-eslint/no-implied-eval
-						new Function(
-							"return " + sanitizedConfig,
-						) as () => ParsedScriptConfig
-					)();
-
-					// Extract Folder Settings (tables)
-					if (Array.isArray(configObj.tables)) {
-						folderSettings = configObj.tables;
-					}
-
-					// Extract Vault Settings (syncSettings)
-					if (
-						configObj.syncSettings &&
-						typeof configObj.syncSettings === "object"
-					) {
-						vaultSettings = configObj.syncSettings;
-					}
-
-					// Extract Root Settings
-					const rootKeys = FETCH_OPTIONS.filter(
-						(o) => o.level === "Root",
-					).map((o) => o.name);
-
-					for (const key in configObj) {
-						if (key === "tables") continue;
-
-						if (rootKeys.includes(key)) {
-							const val = configObj[key];
-							if (typeof val === "string") {
-								// If it's a template variable reference (e.g. "${apiKey}"), don't import it as a value
-								// because the generator will supply the default variable reference if the field is empty.
-								if (val.includes("${")) continue;
-								rootSettings[key] = val;
-							} else if (val !== undefined && val !== null) {
-								rootSettings[key] = settingValueToString(val);
-							}
-						}
-					}
-				} catch (e) {
-					// console.error("Failed to parse configuration object", e);
-					new Notice(
-						"Warning: could not parse configuration from template.",
-					);
-				}
-			}
-		}
-
-		return { platform, rootSettings, vaultSettings, folderSettings };
-	}
-
-	private static findMatchingBracket(text: string, start: number): number {
-		let count = 0;
-		const open = text[start];
-		const close = open === "[" ? "]" : "}";
-
-		for (let i = start; i < text.length; i++) {
-			if (text[i] === open) count++;
-			else if (text[i] === close) count--;
-
-			if (count === 0) return i;
-		}
-		return -1;
+	static parse(content: string, path = "未命名模板.md", mtime = Date.now()) {
+		const result = parseConfigContent(content, path, mtime, "Fetch");
+		if (result.ok) return { ...result, folderSettings: result.folderSettings as FetchFolderSetting[] };
+		return result;
 	}
 
 	private static indentMultiline(str: string, spaces: string): string {

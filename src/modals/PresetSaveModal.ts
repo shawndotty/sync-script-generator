@@ -8,7 +8,6 @@ import {
 import {
 	ConfigPreset,
 	FolderSetting,
-	Platform,
 	SyncScriptSettings,
 } from "../types/types";
 import { t } from "../lang/helpers";

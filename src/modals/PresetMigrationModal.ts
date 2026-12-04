@@ -1,4 +1,4 @@
-import { App, Modal, Setting, TextComponent, DropdownComponent, ButtonComponent, Notice } from "obsidian";
+import { App, Modal, Setting, ButtonComponent, Notice } from "obsidian";
 import { SUPPORTED_PLATFORMS } from "../models/platform-registry";
 import { migratePreset, previewPresetMigration } from "../models/preset-normalize";
 import type { ConfigPreset, FetchConfigPreset, Platform } from "../types/types";
@@ -31,7 +31,7 @@ export class PresetMigrationModal extends Modal {
 			dropdown.setValue(this.target).onChange((value) => { this.target = value as Platform; this.renderPreview(); });
 		});
 		this.previewEl = this.contentEl.createDiv();
-		new ButtonComponent(this.contentEl).setButtonText("确认迁移").setCta().onClick(() => {
+		new ButtonComponent(this.contentEl).setButtonText("确认迁移到平台").setCta().onClick(() => {
 			if (!this.name.trim()) { new Notice("请输入预设名"); return; }
 			try {
 				const migrated = migratePreset(this.source, this.target, this.type, this.name.trim());
@@ -44,7 +44,7 @@ export class PresetMigrationModal extends Modal {
 
 	private renderPreview() {
 		this.previewEl.empty();
-		this.previewEl.createEl("p", { text: "字段映射预览（Root 凭据不会跨平台搬运）" });
+		this.previewEl.createEl("p", { text: "字段映射预览（根凭据不会跨平台搬运）" });
 		const list = this.previewEl.createEl("ul");
 		for (const row of previewPresetMigration(this.source, this.target, this.type)) {
 			list.createEl("li", { text: `${row.field}：${row.action}（原值 ${JSON.stringify(row.source)}）` });

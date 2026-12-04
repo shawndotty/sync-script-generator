@@ -23,6 +23,7 @@ import {
 import { ImportModal } from "../modals/ImportModal";
 import { ScriptPreviewModal } from "../modals/ScriptPreviewModal";
 import { FetchScriptEngine } from "../processors/FetchScriptEngine";
+import type { TemplateSource } from "../processors/parse-config";
 import { FolderPickerModal } from "../ui/pickers/folder-picker";
 import { FetchPresetLoadModal } from "../modals/FetchPresetLoadModal";
 import { FetchPresetSaveModal } from "../modals/FetchPresetSaveModal";
@@ -43,6 +44,7 @@ export class FetchGeneratorView extends ItemView {
 	folderSettings: FetchFolderSetting[] = [];
 	activeOption: FetchOption | null = null;
 	importedFile: TFile | null = null;
+	source: TemplateSource | null = null;
 	activeTab: "Root" | "Vault" | "Folder" = "Root";
 	plugin: SyncScriptGeneratorPlugin;
 	platformListCollapsed = false;
@@ -142,6 +144,7 @@ export class FetchGeneratorView extends ItemView {
 				this.platform = p;
 				// Reset imported file context when switching platforms manually
 				this.importedFile = null;
+				this.source = null;
 				this.rootSettings = {};
 				this.vaultSettings = {};
 				this.folderSettings = [];
@@ -611,23 +614,23 @@ export class FetchGeneratorView extends ItemView {
 	}
 
 	async importTemplate(file: TFile) {
-		const content = await this.app.vault.read(file);
-		this.importedFile = file;
+		let content: string;
+		try { content = await this.app.vault.read(file); }
+		catch (error) { new Notice(`无法读取模板：${String(error)}`); return; }
+		const result = FetchScriptEngine.parse(content, file.path, file.stat.mtime);
 
-		const result = FetchScriptEngine.parse(content);
-
-		if (result.platform) {
+		if (result.ok) {
 			this.platform = result.platform;
 			this.rootSettings = result.rootSettings;
 			this.vaultSettings = result.vaultSettings;
 			this.folderSettings = result.folderSettings;
-
-			new Notice(
-				t("FETCH_GENERATOR_VIEW_NOTICE_IMPORTED").replace(
-					"${file}",
-					file.basename,
-				),
-			);
+			this.importedFile = file;
+			this.source = result.source;
+			const message = result.unsafeUpdate
+				? `${file.basename}：含未知字段，仅可查看/另存副本，不能直接覆盖`
+				: t("FETCH_GENERATOR_VIEW_NOTICE_IMPORTED").replace("${file}", file.basename);
+			new Notice(message);
+			for (const warning of result.warnings) new Notice(warning);
 
 			// Update UI list active state
 			const platformList =
@@ -642,7 +645,7 @@ export class FetchGeneratorView extends ItemView {
 
 			this.renderMiddleColumn();
 		} else {
-			new Notice(t("FETCH_GENERATOR_VIEW_NOTICE_NO_PLATFORM"));
+			new Notice(`导入失败：${result.error}`);
 		}
 	}
 
@@ -717,7 +720,8 @@ export class FetchGeneratorView extends ItemView {
 		this.folderSettings = JSON.parse(
 			JSON.stringify(preset.folderSettings),
 		) as FetchFolderSetting[]; // Deep copy
-		this.importedFile = null; // Clear imported file context
+		this.importedFile = null;
+		this.source = null;
 
 		// Update UI
 		const platformList = this.containerEl.querySelector(".platform-list");

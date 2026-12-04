@@ -43,11 +43,11 @@ export interface MigrationRow {
 export function previewPresetMigration(preset: ConfigPreset | FetchConfigPreset, target: Platform, type: "Sync" | "Fetch"): MigrationRow[] {
 	if (!isSupportedPlatform(target)) throw new Error("目标平台无效");
 	const rows: MigrationRow[] = [];
-	const sourceRoot = preset.rootSettings ?? {};
+	const sourceRoot = preset.rootSettings;
 	for (const key of Object.keys(sourceRoot)) {
 		rows.push({ field: `Root.${key}`, source: sourceRoot[key], action: "丢弃" });
 	}
-	const sourceVault = preset.vaultSettings ?? {};
+	const sourceVault = preset.vaultSettings;
 	for (const key of Object.keys(sourceVault)) {
 		rows.push({ field: `Vault.${key}`, source: sourceVault[key], action: key.startsWith("_") ? "丢弃" : "保留" });
 	}
@@ -64,7 +64,7 @@ export function previewPresetMigration(preset: ConfigPreset | FetchConfigPreset,
 
 export function migratePreset<T extends ConfigPreset | FetchConfigPreset>(preset: T, target: Platform, type: "Sync" | "Fetch", name: string): T {
 	previewPresetMigration(preset, target, type);
-	const migrated = cloneData(preset) as T;
+	const migrated = cloneData(preset);
 	migrated.id = Math.random().toString(36).slice(2, 11);
 	migrated.name = name;
 	migrated.platform = target;
