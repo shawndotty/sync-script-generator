@@ -647,6 +647,10 @@ export default {
 	GENERATOR_VIEW_TITLE: "Synchronous Script Generator",
 	GENERATOR_VIEW_TOOLTIP_EDIT_ARRAY: "Edit array",
 	GENERATOR_VIEW_TOOLTIP_EDIT_OBJECT: "Edit object",
+	IMPORT_MODAL_PLACEHOLDER:
+		"Filtered by platform and tool; switch to search all Markdown if no match",
+	IMPORT_MODAL_TOGGLE_ALL: "Search all Markdown",
+	IMPORT_MODAL_TOGGLE_FOLDER: "Only template folder",
 	INCLUDES_TAGS_IN_CONTENT_FOLDER_DESC:
 		"When updating the tag attributes of a note, should the tags within the note content be included?\n\ntrue means included;\nfalse means not included.",
 	INCLUDES_TAGS_IN_CONTENT_FOLDER_EXAMPLE: "true",

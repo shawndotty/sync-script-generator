@@ -676,7 +676,7 @@ export class FetchGeneratorView extends ItemView {
 	}
 
 	openImportModal() {
-		new ImportModal(this.app, (file) => { void this.importTemplate(file); }, [], this.plugin.settings.fetchTemplateFolder).open();
+		new ImportModal(this.app, (file) => { void this.importTemplate(file); }, { platform: this.platform, type: "Fetch" }, this.plugin.settings.fetchTemplateFolder).open();
 	}
 
 	async importTemplate(file: TFile) {

@@ -819,7 +819,7 @@ export class GeneratorView extends ItemView {
 	}
 
 	openImportModal() {
-		new ImportModal(this.app, (file) => { void this.importTemplate(file); }, [], this.plugin.settings.syncTemplateFolder).open();
+		new ImportModal(this.app, (file) => { void this.importTemplate(file); }, { platform: this.platform, type: "Sync" }, this.plugin.settings.syncTemplateFolder).open();
 	}
 
 	async importTemplate(file: TFile) {

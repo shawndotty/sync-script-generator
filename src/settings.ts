@@ -333,7 +333,7 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 									this.display(); // Refresh to show updated value
 								})();
 							},
-								[],
+								{ platform, type: "Sync" },
 							this.plugin.settings.syncTemplateFolder,
 							).open();
 						});
@@ -407,7 +407,7 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 									this.display(); // Refresh to show updated value
 								})();
 							},
-								[],
+								{ platform, type: "Fetch" },
 							this.plugin.settings.fetchTemplateFolder,
 							).open();
 						});

@@ -8,6 +8,7 @@ const jiti = createJiti(import.meta.url, {
 });
 const { ScriptEngine } = await jiti.import('../src/processors/ScriptEngine.ts');
 const { FetchScriptEngine } = await jiti.import('../src/processors/FetchScriptEngine.ts');
+const { getManagedRange } = await jiti.import('../src/processors/parse-config.ts');
 
 const wrap = (type, body) => `<%*\nconst airtable = ${body};\nawait tp.user.ObSyncAirtable(tp, this.app, airtable${type === 'fetch' ? ', {fetchOnly: true}' : ''});\n_%>`;
 
@@ -33,4 +34,14 @@ test('损坏配置失败关闭，不返回部分成功', () => {
 	const result = ScriptEngine.parse(wrap('sync', '{ apiKey: "x", syncSettings: [], tables: "bad" }'));
 	assert.equal(result.ok, false);
 	assert.equal(result.rootSettings.apiKey, undefined);
+});
+
+const managedScript = '<%*\n// SSG:BEGIN CONFIG\nconst airtable = { apiKey: "x" };\n// SSG:END CONFIG\nawait tp.user.ObSyncAirtable(tp, this.app, airtable);\n_%>';
+
+test('导入带托管块模板时 source 携带与真实位置一致的 managedRange', () => {
+	const result = ScriptEngine.parse(managedScript);
+	assert.equal(result.ok, true, result.error);
+	assert.deepEqual(result.source.managedRange, getManagedRange(managedScript));
+	const range = result.source.managedRange;
+	assert.equal(managedScript.slice(range.start, range.end), '// SSG:BEGIN CONFIG\nconst airtable = { apiKey: "x" };\n// SSG:END CONFIG\n');
 });

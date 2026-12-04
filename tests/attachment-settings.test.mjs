@@ -83,7 +83,7 @@ for (const [type, options, Engine] of [['Sync', SYNC_OPTIONS, ScriptEngine], ['F
 		const result = Engine.parse(content);
 		assert.equal(result.ok, true, result.error);
 		assert.equal(result.unsafeUpdate, false);
-		assert.equal(result.managedRange, undefined);
+		assert.equal(result.source.managedRange, undefined);
 		assert.deepEqual(result.vaultSettings.attachmentSync, globalSource('attachmentSyncForAirtable'));
 		const generated = Engine.generate(result.platform, result.rootSettings, result.vaultSettings, result.folderSettings);
 		assert.match(generated, /attachmentSync: `\$\{attachmentSyncForAirtable\}` === "true"/);

@@ -50,7 +50,7 @@ function replaceRange(original: string, current: string, start: number, end: num
 }
 
 export function hasOutsideManagedEdit(original: string, edited: string, source: TemplateSource | null): boolean {
-	const range = source?.managedRange ?? (source ? undefined : locateManagedRange(original));
+	const range = source?.managedRange ?? locateManagedRange(original);
 	if (!range) return true;
 	return original.slice(0, range.start) !== edited.slice(0, range.start)
 		|| original.slice(range.end) !== edited.slice(edited.length - (original.length - range.end));

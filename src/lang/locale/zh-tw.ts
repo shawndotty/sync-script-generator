@@ -579,6 +579,9 @@ export default {
 	GENERATOR_VIEW_TITLE: "同步腳本生成器",
 	GENERATOR_VIEW_TOOLTIP_EDIT_ARRAY: "編輯數組",
 	GENERATOR_VIEW_TOOLTIP_EDIT_OBJECT: "編輯對象",
+	IMPORT_MODAL_PLACEHOLDER: "已依平台與工具過濾；無吻合結果可切換搜尋全庫 Markdown",
+	IMPORT_MODAL_TOGGLE_ALL: "搜尋全庫 Markdown",
+	IMPORT_MODAL_TOGGLE_FOLDER: "僅顯示模板目錄",
 	INCLUDES_TAGS_IN_CONTENT_FOLDER_DESC:
 		"當更新筆記的標籤屬性時，是否在其中包含筆記內容中的標籤。\n\ntrue 為包含；\nfalse 為不包含。",
 	INCLUDES_TAGS_IN_CONTENT_FOLDER_EXAMPLE: "true",

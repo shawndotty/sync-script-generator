@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createJiti } from 'jiti';
 
 const jiti = createJiti(import.meta.url, { moduleCache: false, alias: { obsidian: new URL('./stubs/obsidian.mjs', import.meta.url).pathname } });
-const { mergeManagedConfig } = await jiti.import('../src/modals/template-update.ts');
+const { mergeManagedConfig, hasOutsideManagedEdit, locateManagedRange } = await jiti.import('../src/modals/template-update.ts');
 
 const original = '前言\n// SSG:BEGIN CONFIG\n旧配置\n// SSG:END CONFIG\n手工代码\n';
 const generated = '<%*\n// SSG:BEGIN CONFIG\nconst airtable = {\n    apiKey: "新值"\n};\n// SSG:END CONFIG\nawait tp.user.ObSyncAirtable(tp, this.app, airtable);\n_%>';
@@ -26,4 +26,24 @@ test('无标记旧模板不能安全分区时拒绝覆盖', () => {
 	const result = mergeManagedConfig('旧模板全文', generated, '旧模板全文', null);
 	assert.equal(result.ok, false);
 	assert.equal(result.code, 'UNMANAGED');
+});
+
+test('source 缺 managedRange 且块外未改时不误报（误报 bug 回归）', () => {
+	const source = { content: original, managedRange: undefined };
+	assert.equal(hasOutsideManagedEdit(original, original, source), false);
+});
+
+test('source 带 managedRange 时块外编辑仍被拦下（安全边界不放松）', () => {
+	const source = { content: original, managedRange: locateManagedRange(original) };
+	const edited = original.replace('前言', '篡改');
+	assert.equal(hasOutsideManagedEdit(original, edited, source), true);
+});
+
+test('无 source 回退定位托管块，块外未改时不误报', () => {
+	assert.equal(hasOutsideManagedEdit(original, original, null), false);
+});
+
+test('无 source 回退定位托管块，块外被改时仍拦下', () => {
+	const edited = original.replace('前言', '篡改');
+	assert.equal(hasOutsideManagedEdit(original, edited, null), true);
 });

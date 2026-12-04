@@ -580,6 +580,9 @@ export default {
 	GENERATOR_VIEW_TITLE: "同步脚本生成器",
 	GENERATOR_VIEW_TOOLTIP_EDIT_ARRAY: "编辑数组",
 	GENERATOR_VIEW_TOOLTIP_EDIT_OBJECT: "编辑对象",
+	IMPORT_MODAL_PLACEHOLDER: "已按平台与工具过滤；无匹配可切换搜索全库 Markdown",
+	IMPORT_MODAL_TOGGLE_ALL: "搜索全库 Markdown",
+	IMPORT_MODAL_TOGGLE_FOLDER: "仅显示模板目录",
 	INCLUDES_TAGS_IN_CONTENT_FOLDER_DESC:
 		"当更新笔记的标签属性时，是否在其中包含笔记内容中的标签。\n\ntrue 为包含；\nfalse 为不包含。",
 	INCLUDES_TAGS_IN_CONTENT_FOLDER_EXAMPLE: "true",

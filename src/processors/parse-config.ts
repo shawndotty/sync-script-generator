@@ -23,7 +23,6 @@ export interface ParsedConfig {
 	vaultSettings: SettingMap;
 	folderSettings: Record<string, unknown>[];
 	source: TemplateSource;
-	managedRange?: SourceRange;
 	warnings: string[];
 	unsafeUpdate: boolean;
 }
@@ -251,10 +250,11 @@ export function parseConfigContent(content: string, path: string, mtime: number,
 	const original: TemplateSource = {
 		...createTemplateSource(path, content, mtime),
 		configRange: { start: object.from + contentOffset, end: object.to + contentOffset },
+		managedRange: getManagedRange(content),
 	};
 	return {
 		ok: true, platform, rootSettings, vaultSettings,
 		folderSettings: folders,
-		source: original, managedRange: getManagedRange(content), warnings, unsafeUpdate,
+		source: original, warnings, unsafeUpdate,
 	};
 }
