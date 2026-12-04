@@ -1,5 +1,6 @@
 import { SyncOption } from "../types/types";
 import { t } from "../lang/helpers";
+import { attachmentOptions } from "./attachment-settings";
 
 export const GENERATOR_VIEW_TYPE = "sync-script-generator-view";
 
@@ -939,8 +940,8 @@ export const SYNC_OPTIONS: SyncOption[] = [
 		required: false,
 		defaultValue: "{}",
 		valueType: "object",
-		description: t("FIELDS_NAMES_VAULT_DESC"),
-		example: t("FIELDS_NAMES_VAULT_EXAMPLE"),
+		description: t("FIELDS_NAMES_VAULT_DESC") + "\n" + t("attachment.fieldsNames.hint"),
+		example: t("FIELDS_NAMES_VAULT_EXAMPLE") + "\n" + t("attachment.fieldsNames.hint"),
 	},
 	{
 		name: "includesTagsInContent",
@@ -2450,4 +2451,5 @@ export const SYNC_OPTIONS: SyncOption[] = [
 		description: t("USE_TITLE_IN_DB_FOLDER_DESC"),
 		example: t("USE_TITLE_IN_DB_FOLDER_EXAMPLE"),
 	},
+	...attachmentOptions("Sync") as SyncOption[],
 ];

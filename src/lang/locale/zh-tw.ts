@@ -1,4 +1,6 @@
+import { attachmentLocales } from "../attachment-locales";
 export default {
+	...attachmentLocales["zh-tw"],
 	ACCESS_TOKEN_ROOT_WPS_DESC: "WPS的用戶訪問令牌",
 	ACCESS_TOKEN_ROOT_WPS_EXAMPLE:
 		"當輸入為空時，會默認使用：\n${wpsUserTokenForSync}\n\n如果自行輸入，請在WPS中獲取自己的用戶訪問令牌",

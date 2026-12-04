@@ -2,6 +2,7 @@ import { App, Notice, TFile } from "obsidian";
 import type { SyncScriptGeneratorSettings } from "../settings";
 import type { Platform, SettingMap } from "../types/types";
 import { createTemplateSource, hashContent, type TemplateSource } from "../processors/parse-config";
+import { validatePreset } from "../models/preset-normalize";
 
 export interface GeneratorDraft {
 	schemaVersion: 1;
@@ -37,6 +38,10 @@ export class DraftController<T extends DraftState> {
 	async start() {
 		const draft = this.host.settings[this.host.kind];
 		if (!draft || draft.schemaVersion !== 1 || !draft.platform) return;
+		if (!validatePreset(draft, this.host.kind === "syncDraft" ? "Sync" : "Fetch").ok) {
+			new Notice("编辑草稿包含无效附件设置，未恢复");
+			return;
+		}
 		this.host.applyDraft(JSON.parse(JSON.stringify(draft)) as GeneratorDraft, null);
 		if (draft.sourcePath && draft.sourceHash) {
 			const file = this.host.app.vault.getAbstractFileByPath(draft.sourcePath);

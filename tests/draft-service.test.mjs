@@ -25,6 +25,24 @@ test('编辑防抖保存后可由新实例恢复', async () => {
 	assert.equal(next.rootSettings.apiKey, 'draft');
 	assert.deepEqual(JSON.parse(JSON.stringify(next.vaultSettings)), { fieldsNames: { a: 'A' } });
 });
+test('草稿往返保留附件全局来源与 Folder false', async () => {
+	const settings = {}; const current = state();
+	current.platform = 'Airtable';
+	current.folderSettings = [{ targetFolderPath: 'A', attachmentSync: false }];
+	current.vaultSettings = { attachmentSync: { kind: 'globalSetting', key: 'attachmentSyncForAirtable' } };
+	const h = host(settings, current); h.controller.markDirty(); await h.controller.flush();
+	const next = state(); next.vaultSettings = {}; next.folderSettings = [];
+	const h2 = host(settings, next); await h2.controller.start();
+	assert.deepEqual(next.vaultSettings.attachmentSync, { kind: 'globalSetting', key: 'attachmentSyncForAirtable' });
+	assert.equal(next.folderSettings[0].attachmentSync, false);
+});
+test('损坏附件来源草稿拒绝恢复', async () => {
+	const current = state(); current.platform = 'Airtable';
+	current.vaultSettings = { attachmentSync: { kind: 'globalSetting', key: 'wrong' } };
+	const settings = { fetchDraft: { schemaVersion: 1, ...current, editedAt: 1 } };
+	const h = host(settings, state()); await h.controller.start();
+	assert.equal(h.restored(), null);
+});
 test('来源文件变化时仅恢复表单，不恢复更新目标', async () => {
 	const settings = { fetchDraft: { schemaVersion: 1, ...state(), editedAt: 1, sourcePath: 'Templates/a.md', sourceHash: 'old' } };
 	const h = host(settings, state(), '外部修改'); await h.controller.start();

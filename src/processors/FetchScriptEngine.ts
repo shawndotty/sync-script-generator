@@ -6,6 +6,7 @@ import {
 } from "../types/types";
 import { FETCH_OPTIONS } from "../models/constantsFetch";
 import { getRootSettingKeys, isSupportedPlatform } from "../models/platform-registry";
+import { isAttachmentField, normalizeAttachmentSettings, serializeAttachmentValue } from "../models/attachment-settings";
 import { parseConfigContent } from "./parse-config";
 
 export class FetchScriptEngine {
@@ -30,7 +31,12 @@ export class FetchScriptEngine {
 		script += `*/\n\n`;
 
 		const rootMapping = getRootSettingKeys("Fetch", platform);
-		const rootVars = [...new Set(Object.values(rootMapping))];
+		const normalizedVault = normalizeAttachmentSettings(vaultSettings, platform, "Vault");
+		const rootVars = [...new Set([
+			...Object.values(rootMapping),
+			...(syncPlatform === "IOTO" ? Object.values(normalizedVault).flatMap((value) =>
+				value && typeof value === "object" && !Array.isArray(value) && "kind" in value && value.kind === "globalSetting" && "key" in value ? [String(value.key)] : []) : []),
+		])];
 		if (rootVars.length > 0) {
 			const pluginName =
 				syncPlatform === "IOTO" ? "ioto-settings" : "ob-sync-with-mdb";
@@ -75,6 +81,11 @@ export class FetchScriptEngine {
 			script += "\n    // Vault Settings\n";
 			script += "    syncSettings: {\n";
 			vaultOptions.forEach((opt) => {
+				if (isAttachmentField(opt.name)) {
+					const rendered = serializeAttachmentValue(opt.name, normalizedVault[opt.name], "Vault", syncPlatform);
+					if (rendered !== null) script += rendered.startsWith("...") ? `        ${rendered},\n` : `        ${opt.name}: ${rendered},\n`;
+					return;
+				}
 				let val = vaultSettings[opt.name];
 				let isDefault = false;
 				if (val === undefined) {
@@ -138,9 +149,15 @@ export class FetchScriptEngine {
 			folderSettings.forEach((folder, i) => {
 				script += "        {\n";
 				const entries = Object.entries(folder).filter(
-					([key]) => !key.includes("collapsed"),
+					([key]) => !key.includes("collapsed") && !key.startsWith("_"),
 				);
 				entries.forEach(([key, val], j) => {
+					if (isAttachmentField(key)) {
+						const rendered = serializeAttachmentValue(key, val, "Folder", syncPlatform);
+						if (rendered === null) return;
+						script += `            ${key}: ${rendered}${j < entries.length - 1 ? ",\n" : "\n"}`;
+						return;
+					}
 					const renderedVal =
 						typeof val === "string" && /^\$\{.*\}$/.test(val)
 							? "`" + val + "`"

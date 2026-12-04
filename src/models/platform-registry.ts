@@ -43,6 +43,13 @@ export function getRootSettingKeys(type: "Sync" | "Fetch", platform: Platform): 
 	return ROOT_SETTING_KEYS[type][platform];
 }
 
+/** 附件可选绑定，不属于 Root 必填凭据集合。 */
+export const GLOBAL_ATTACHMENT_SETTING_KEYS = {
+	attachmentSync: "attachmentSyncForAirtable",
+	attachmentFieldName: "attachmentFieldNameForAirtable",
+	attachmentExtensions: "attachmentExtensionsForAirtable",
+} as const;
+
 export function getRequiredSettingKeys(type: "Sync" | "Fetch", platform: Platform): string[] {
 	return [...new Set(Object.values(getRootSettingKeys(type, platform)))];
 }

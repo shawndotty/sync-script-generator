@@ -14,7 +14,6 @@ import {
 	ConfigPreset,
 	SettingMap,
 	SettingValue,
-	settingValueToString,
 } from "../types/types";
 import { SYNC_OPTIONS, GENERATOR_VIEW_TYPE } from "../models/constants";
 import { ImportModal } from "../modals/ImportModal";
@@ -37,6 +36,8 @@ import { buildSyncGraphFromState } from "../models/relationship";
 import { graphToMermaid } from "../utils/mermaid";
 import { RelationshipDiagramModal } from "../modals/RelationshipDiagramModal";
 import { SUPPORTED_PLATFORMS } from "../models/platform-registry";
+import { normalizeAttachmentSettings } from "../models/attachment-settings";
+import { addAttachmentSourceControl, attachmentDisplayValue } from "../ui/attachment-source-control";
 
 export class GeneratorView extends ItemView {
 	platform: Platform = "Airtable";
@@ -64,7 +65,7 @@ export class GeneratorView extends ItemView {
 			app: this.app, settings: plugin.settings, save: () => plugin.saveSettings(), kind: "syncDraft",
 			getState: () => ({ platform: this.platform, rootSettings: this.rootSettings, vaultSettings: this.vaultSettings, folderSettings: this.folderSettings }),
 			applyDraft: (draft: GeneratorDraft, source) => {
-				this.platform = draft.platform; this.rootSettings = draft.rootSettings; this.vaultSettings = draft.vaultSettings ?? {};
+				this.platform = draft.platform; this.rootSettings = draft.rootSettings; this.vaultSettings = normalizeAttachmentSettings(draft.vaultSettings ?? {}, this.platform, "Vault");
 				this.folderSettings = draft.folderSettings as FolderSetting[];
 				this.source = source; const file = source ? this.app.vault.getAbstractFileByPath(source.path) : null; this.importedFile = file instanceof TFile ? file : null; this.unsafeUpdate = false;
 			},
@@ -316,6 +317,8 @@ export class GeneratorView extends ItemView {
 					groupName = t("GENERATOR_VIEW_GROUP_ADVANCED");
 				else if (groupName === "Extract")
 					groupName = t("GENERATOR_VIEW_GROUP_EXTRACT");
+				else if (groupName === "Attachment")
+					groupName = t("attachment.group");
 				else if (groupName === "Other")
 					groupName = t("GENERATOR_VIEW_GROUP_OTHER");
 
@@ -498,7 +501,9 @@ export class GeneratorView extends ItemView {
 						groupName = t("GENERATOR_VIEW_GROUP_ADVANCED");
 					else if (groupName === "Extract")
 						groupName = t("GENERATOR_VIEW_GROUP_EXTRACT");
-					else if (groupName === "Other")
+					else if (groupName === "Attachment")
+					groupName = t("attachment.group");
+				else if (groupName === "Other")
 						groupName = t("GENERATOR_VIEW_GROUP_OTHER");
 
 					if (!groupedOptions[groupName]) {
@@ -587,6 +592,14 @@ export class GeneratorView extends ItemView {
 		const handleFocus = (el: HTMLElement) => {
 			this.addFocusListener(el, opt);
 		};
+		const markDirty = () => this.draft.markDirty();
+		addAttachmentSourceControl(s, target, opt.name, section, () => this.renderMiddleColumn(), markDirty);
+		const currentSource = target[opt.name];
+		const followsGlobal = !!currentSource && typeof currentSource === "object" && !Array.isArray(currentSource) && "kind" in currentSource && currentSource.kind === "globalSetting";
+		if (followsGlobal) {
+			s.addText((text) => text.setValue(t("attachment.source.global")).setDisabled(true));
+			return;
+		}
 
 		if (opt.valueType === "boolean") {
 			s.addToggle((toggle) => {
@@ -623,8 +636,9 @@ export class GeneratorView extends ItemView {
 							opt.title || opt.name,
 							currentData as Record<string, unknown>,
 							(result) => {
-								target[opt.name] = result;
-								this.renderMiddleColumn();
+							target[opt.name] = result;
+							markDirty();
+							this.renderMiddleColumn();
 							},
 						).open();
 					});
@@ -643,6 +657,7 @@ export class GeneratorView extends ItemView {
 						} catch (e) {
 							// Silent failure for partial JSON input
 						}
+						markDirty();
 					});
 				handleFocus(text.inputEl);
 			});
@@ -668,8 +683,9 @@ export class GeneratorView extends ItemView {
 							opt.title || opt.name,
 							currentData as unknown[],
 							(result) => {
-								target[opt.name] = result;
-								this.renderMiddleColumn();
+							target[opt.name] = result;
+							markDirty();
+							this.renderMiddleColumn();
 							},
 						).open();
 					});
@@ -688,19 +704,26 @@ export class GeneratorView extends ItemView {
 						} catch (e) {
 							// Silent failure
 						}
+						markDirty();
 					});
+				handleFocus(text.inputEl);
+			});
+		} else if (opt.valueType === "number") {
+			s.addText((text) => {
+				text.inputEl.type = "number";
+				text.setValue(attachmentDisplayValue(target, opt.name, opt.defaultValue)).onChange((val) => {
+					const number = Number(val);
+					if (val.trim() === "" || !Number.isFinite(number) || number < 0 || (opt.name !== "batchDelayMs" && !Number.isInteger(number)) || (opt.name === "maxAttachmentChunks" && number < 1) || (opt.name === "chunkSize" && number < 1)) {
+						delete target[opt.name];
+					} else target[opt.name] = number;
+					markDirty();
+				});
 				handleFocus(text.inputEl);
 			});
 		} else {
 			s.addText((text) => {
-				const current = target[opt.name];
-				text.setValue(
-					current
-						? settingValueToString(current)
-						: opt.defaultValue === "无"
-							? ""
-							: opt.defaultValue,
-				).onChange((val) => (target[opt.name] = val));
+				text.setValue(attachmentDisplayValue(target, opt.name, opt.defaultValue === "无" ? "" : opt.defaultValue))
+					.onChange((val) => { target[opt.name] = val; markDirty(); });
 				handleFocus(text.inputEl);
 			});
 		}
@@ -813,7 +836,7 @@ export class GeneratorView extends ItemView {
 		if (result.ok) {
 			this.platform = result.platform;
 			this.rootSettings = result.rootSettings;
-			this.vaultSettings = result.vaultSettings;
+			this.vaultSettings = normalizeAttachmentSettings(result.vaultSettings, this.platform, "Vault");
 			this.folderSettings = result.folderSettings;
 			this.importedFile = file;
 			this.source = result.source;
@@ -930,7 +953,7 @@ export class GeneratorView extends ItemView {
 		catch (error) { new Notice(`预设无法加载：${String(error)}`); return; }
 		this.platform = preset.platform;
 		this.rootSettings = { ...preset.rootSettings };
-		this.vaultSettings = { ...preset.vaultSettings };
+		this.vaultSettings = normalizeAttachmentSettings(preset.vaultSettings, this.platform, "Vault");
 		this.folderSettings = JSON.parse(JSON.stringify(preset.folderSettings)) as FolderSetting[];
 		this.importedFile = null;
 		this.source = null;

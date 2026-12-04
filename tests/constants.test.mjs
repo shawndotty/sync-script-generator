@@ -52,6 +52,17 @@ test('FETCH_OPTIONS 每项结构一致', () => {
 	FETCH_OPTIONS.forEach((option, i) => assertOptionShape(option, `FETCH_OPTIONS[${i}]`));
 });
 
+test('附件字典七项在 Sync/Fetch 均为 Airtable 专属 Vault + Folder', () => {
+	const names = ['attachmentSync', 'attachmentFieldName', 'attachmentExtensions', 'chunkSize', 'maxAttachmentChunks', 'skipAttachmentDownload', 'batchDelayMs'];
+	for (const options of [SYNC_OPTIONS, FETCH_OPTIONS]) for (const name of names) {
+		const defs = options.filter((option) => option.name === name);
+		assert.deepEqual(defs.map((option) => option.level).sort(), ['Folder', 'Vault']);
+		assert.ok(defs.every((option) => option.required === false && option.platforms.length === 1 && option.platforms[0] === 'Airtable'));
+	}
+	const hint = SYNC_OPTIONS.find((option) => option.name === 'fieldsNames').description;
+	for (const key of ['attachmentChunks', 'attachmentSize', 'attachmentHash']) assert.ok(hint.includes(key));
+});
+
 test('视图类型常量稳定', () => {
 	assert.equal(GENERATOR_VIEW_TYPE, 'sync-script-generator-view');
 	assert.equal(typeof FETCH_SCRIPT_GENERATOR_VIEW_TYPE, 'string');

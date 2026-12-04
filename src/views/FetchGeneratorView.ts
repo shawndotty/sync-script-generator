@@ -14,7 +14,6 @@ import {
 	FetchConfigPreset,
 	SettingMap,
 	SettingValue,
-	settingValueToString,
 } from "../types/types";
 import {
 	FETCH_OPTIONS,
@@ -35,6 +34,9 @@ import { DraftController, type GeneratorDraft } from "../services/draft-service"
 import SyncScriptGeneratorPlugin from "../main";
 import { t } from "../lang/helpers";
 import { ObjectEditModal } from "../modals/ObjectEditModal";
+import { ArrayEditModal } from "../modals/ArrayEditModal";
+import { normalizeAttachmentSettings } from "../models/attachment-settings";
+import { addAttachmentSourceControl, attachmentDisplayValue } from "../ui/attachment-source-control";
 import { buildFetchGraphFromState } from "../models/relationship";
 import { graphToMermaid } from "../utils/mermaid";
 import { RelationshipDiagramModal } from "../modals/RelationshipDiagramModal";
@@ -66,7 +68,7 @@ export class FetchGeneratorView extends ItemView {
 			app: this.app, settings: plugin.settings, save: () => plugin.saveSettings(), kind: "fetchDraft",
 			getState: () => ({ platform: this.platform, rootSettings: this.rootSettings, vaultSettings: this.vaultSettings, folderSettings: this.folderSettings }),
 			applyDraft: (draft: GeneratorDraft, source) => {
-				this.platform = draft.platform; this.rootSettings = draft.rootSettings; this.vaultSettings = draft.vaultSettings ?? {};
+				this.platform = draft.platform; this.rootSettings = draft.rootSettings; this.vaultSettings = normalizeAttachmentSettings(draft.vaultSettings ?? {}, this.platform, "Vault");
 				this.folderSettings = draft.folderSettings as FetchFolderSetting[];
 				this.source = source; const file = source ? this.app.vault.getAbstractFileByPath(source.path) : null; this.importedFile = file instanceof TFile ? file : null; this.unsafeUpdate = false;
 			},
@@ -483,8 +485,39 @@ export class FetchGeneratorView extends ItemView {
 		const handleFocus = (el: HTMLElement) => {
 			this.addFocusListener(el, opt);
 		};
+		const markDirty = () => this.draft.markDirty();
+		addAttachmentSourceControl(s, target, opt.name, section, () => this.renderMiddleColumn(), markDirty);
+		const currentSource = target[opt.name];
+		const followsGlobal = !!currentSource && typeof currentSource === "object" && !Array.isArray(currentSource) && "kind" in currentSource && currentSource.kind === "globalSetting";
+		if (followsGlobal) {
+			s.addText((text) => text.setValue(t("attachment.source.global")).setDisabled(true));
+			return;
+		}
 
-		if (opt.valueType === "object") {
+		if (opt.valueType === "boolean") {
+			s.addToggle((toggle) => toggle.setValue(Boolean(target[opt.name] ?? opt.defaultValue === "true"))
+				.onChange((val) => { target[opt.name] = val; markDirty(); }));
+		} else if (opt.valueType === "array") {
+			s.addExtraButton((btn) => btn.setIcon("pencil").setTooltip(t("GENERATOR_VIEW_TOOLTIP_EDIT_ARRAY")).onClick(() => {
+				let currentData = target[opt.name];
+				if (typeof currentData === "string") {
+					try { currentData = JSON.parse(currentData) as SettingValue; } catch { currentData = []; }
+				}
+				if (!Array.isArray(currentData)) currentData = [];
+				new ArrayEditModal(this.app, opt.title || opt.name, currentData as unknown[], (result) => {
+					target[opt.name] = result; markDirty(); this.renderMiddleColumn();
+				}).open();
+			}));
+			s.addTextArea((text) => {
+				text.setPlaceholder(opt.example || "")
+					.setValue(attachmentDisplayValue(target, opt.name, opt.defaultValue))
+					.onChange((val) => {
+						try { target[opt.name] = JSON.parse(val) as SettingValue; } catch { /* 允许输入到一半的 JSON */ }
+						markDirty();
+					});
+				handleFocus(text.inputEl);
+			});
+		} else if (opt.valueType === "object") {
 			s.addExtraButton((btn) => {
 				btn.setIcon("pencil")
 					.setTooltip(t("GENERATOR_VIEW_TOOLTIP_EDIT_OBJECT"))
@@ -510,8 +543,9 @@ export class FetchGeneratorView extends ItemView {
 							opt.title || opt.name,
 							currentData as Record<string, unknown>,
 							(result) => {
-								target[opt.name] = result;
-								this.renderMiddleColumn();
+							target[opt.name] = result;
+							markDirty();
+							this.renderMiddleColumn();
 							},
 						).open();
 					});
@@ -530,19 +564,25 @@ export class FetchGeneratorView extends ItemView {
 						} catch (e) {
 							// Silent failure for partial JSON input
 						}
+						markDirty();
 					});
+				handleFocus(text.inputEl);
+			});
+		} else if (opt.valueType === "number") {
+			s.addText((text) => {
+				text.inputEl.type = "number";
+				text.setValue(attachmentDisplayValue(target, opt.name, opt.defaultValue)).onChange((val) => {
+					const number = Number(val);
+					if (val.trim() === "" || !Number.isFinite(number) || number < 0 || (opt.name !== "batchDelayMs" && !Number.isInteger(number)) || (opt.name === "maxAttachmentChunks" && number < 1) || (opt.name === "chunkSize" && number < 1)) delete target[opt.name];
+					else target[opt.name] = number;
+					markDirty();
+				});
 				handleFocus(text.inputEl);
 			});
 		} else {
 			s.addText((text) => {
-				const current = target[opt.name];
-				text.setValue(
-					current
-						? settingValueToString(current)
-						: opt.defaultValue === "无"
-							? ""
-							: opt.defaultValue,
-				).onChange((val) => { target[opt.name] = val; this.draft.markDirty(); });
+				text.setValue(attachmentDisplayValue(target, opt.name, opt.defaultValue === "无" ? "" : opt.defaultValue))
+					.onChange((val) => { target[opt.name] = val; markDirty(); });
 				handleFocus(text.inputEl);
 			});
 		}
@@ -652,7 +692,7 @@ export class FetchGeneratorView extends ItemView {
 		if (result.ok) {
 			this.platform = result.platform;
 			this.rootSettings = result.rootSettings;
-			this.vaultSettings = result.vaultSettings;
+			this.vaultSettings = normalizeAttachmentSettings(result.vaultSettings, this.platform, "Vault");
 			this.folderSettings = result.folderSettings;
 			this.importedFile = file;
 			this.source = result.source;
@@ -769,7 +809,7 @@ export class FetchGeneratorView extends ItemView {
 		catch (error) { new Notice(`预设无法加载：${String(error)}`); return; }
 		this.platform = preset.platform;
 		this.rootSettings = { ...preset.rootSettings };
-		this.vaultSettings = { ...preset.vaultSettings };
+		this.vaultSettings = normalizeAttachmentSettings(preset.vaultSettings, this.platform, "Vault");
 		this.folderSettings = JSON.parse(
 			JSON.stringify(preset.folderSettings),
 		) as FetchFolderSetting[]; // Deep copy

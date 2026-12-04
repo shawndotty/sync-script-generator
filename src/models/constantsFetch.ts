@@ -1,5 +1,6 @@
 import { FetchOption } from "../types/types";
 import { t } from "../lang/helpers";
+import { attachmentOptions } from "./attachment-settings";
 
 export const FETCH_SCRIPT_GENERATOR_VIEW_TYPE = "fetch-script-generator-view";
 
@@ -436,8 +437,8 @@ export const FETCH_OPTIONS: FetchOption[] = [
 		required: false,
 		defaultValue: "{}",
 		valueType: "object",
-		description: t("FETCH_VAULT_FIELDS_NAMES_DESC"),
-		example: t("FETCH_VAULT_FIELDS_NAMES_EXAMPLE"),
+		description: t("FETCH_VAULT_FIELDS_NAMES_DESC") + "\n" + t("attachment.fieldsNames.hint"),
+		example: t("FETCH_VAULT_FIELDS_NAMES_EXAMPLE") + "\n" + t("attachment.fieldsNames.hint"),
 	},
 	{
 		name: "sourceName",
@@ -571,4 +572,5 @@ export const FETCH_OPTIONS: FetchOption[] = [
 		description: t("FETCH_VIEW_ID_FOLDER_DESC"),
 		example: t("FETCH_VIEW_ID_FOLDER_EXAMPLE"),
 	},
+	...attachmentOptions("Fetch") as FetchOption[],
 ];

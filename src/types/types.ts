@@ -17,8 +17,19 @@ declare module "obsidian" {
 	}
 }
 
-/** 配置项的值：设置面板里存的是字符串，折叠/开关态存的是布尔值。 */
-export type SettingValue = string | boolean | number | object | null | undefined;
+export type GlobalAttachmentSettingKey =
+	| "attachmentSyncForAirtable"
+	| "attachmentFieldNameForAirtable"
+	| "attachmentExtensionsForAirtable";
+
+/** 附件设置可跟随 IOTO 全局设置，不把动态引用冻结为字面量。 */
+export interface GlobalSettingValueSource {
+	kind: "globalSetting";
+	key: GlobalAttachmentSettingKey;
+}
+
+/** 配置项的值：普通字段存字面量，附件白名单字段可携带显式来源。 */
+export type SettingValue = string | boolean | number | object | null | undefined | GlobalSettingValueSource;
 
 /** 可动态增删键的设置集合（vaultSettings / 目标 setting 对象）。 */
 export type SettingMap = Record<string, SettingValue>;
@@ -64,7 +75,7 @@ export interface FetchOption {
 	level: "Root" | "Vault" | "Folder";
 	required: boolean;
 	defaultValue: string;
-	valueType: "string" | "object";
+	valueType: "string" | "boolean" | "array" | "object" | "number";
 	description: string;
 	example?: string;
 }

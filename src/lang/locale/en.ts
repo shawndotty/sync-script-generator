@@ -1,4 +1,6 @@
+import { attachmentLocales } from "../attachment-locales";
 export default {
+	...attachmentLocales.en,
 	ACCESS_TOKEN_ROOT_WPS_DESC: "WPS user access token",
 	ACCESS_TOKEN_ROOT_WPS_EXAMPLE:
 		"When the input is empty, the default will be used:\n${wpsUserTokenForSync}\n\nIf you enter it yourself, please obtain your own user access token in WPS.",
