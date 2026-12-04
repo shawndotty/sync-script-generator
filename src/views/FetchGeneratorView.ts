@@ -45,6 +45,7 @@ export class FetchGeneratorView extends ItemView {
 	activeOption: FetchOption | null = null;
 	importedFile: TFile | null = null;
 	source: TemplateSource | null = null;
+	unsafeUpdate = false;
 	activeTab: "Root" | "Vault" | "Folder" = "Root";
 	plugin: SyncScriptGeneratorPlugin;
 	platformListCollapsed = false;
@@ -626,6 +627,7 @@ export class FetchGeneratorView extends ItemView {
 			this.folderSettings = result.folderSettings;
 			this.importedFile = file;
 			this.source = result.source;
+			this.unsafeUpdate = result.unsafeUpdate;
 			const message = result.unsafeUpdate
 				? `${file.basename}：含未知字段，仅可查看/另存副本，不能直接覆盖`
 				: t("FETCH_GENERATOR_VIEW_NOTICE_IMPORTED").replace("${file}", file.basename);
@@ -665,6 +667,8 @@ export class FetchGeneratorView extends ItemView {
 			this.platform,
 			"Fetch",
 			this.importedFile,
+			this.source,
+			this.unsafeUpdate,
 		).open();
 	}
 

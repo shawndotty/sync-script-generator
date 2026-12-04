@@ -11,6 +11,7 @@ export interface TemplateSource {
 	mtime: number;
 	size: number;
 	managedRange?: SourceRange;
+	configRange?: SourceRange;
 }
 export interface ParsedConfig {
 	platform: (typeof SUPPORTED_PLATFORMS)[number];
@@ -139,12 +140,14 @@ export function parseConfigContent(content: string, path: string, mtime: number,
 	if ((type === "Fetch") !== isFetch) return fail("TYPE_MISMATCH", type === "Fetch" ? "该模板不是 Fetch 脚本" : "该模板是 Fetch 脚本，请在 Fetch 视图导入");
 
 	let source = content;
+	let contentOffset = 0;
 	if (/^\s*<%[\s*]?/.test(source)) {
 		const open = source.match(/^\s*<%(?:\*)?/);
 		if (!open) return fail("MALFORMED", "Templater 标签格式错误");
 		const close = source.lastIndexOf("_%>");
 		if (close < 0) return fail("MALFORMED", "Templater 结束标签缺失");
 		const prefix = open[0].length;
+		contentOffset = prefix;
 		source = source.slice(prefix, close);
 	}
 	const tree = javascriptLanguage.parser.parse(source);
@@ -176,7 +179,10 @@ export function parseConfigContent(content: string, path: string, mtime: number,
 		if (typeof value === "string" && value.includes("${")) continue;
 		rootSettings[key] = typeof value === "string" ? value : JSON.stringify(value);
 	}
-	const original = createTemplateSource(path, content, mtime);
+	const original: TemplateSource = {
+		...createTemplateSource(path, content, mtime),
+		configRange: { start: object.from + contentOffset, end: object.to + contentOffset },
+	};
 	return {
 		ok: true, platform, rootSettings, vaultSettings,
 		folderSettings: (config.tables as Record<string, unknown>[] | undefined) ?? [],

@@ -20,6 +20,9 @@ import { FETCH_SCRIPT_GENERATOR_VIEW_TYPE } from "models/constantsFetch";
 
 import { TemplaterServices } from "../services/templater-services";
 import { HotkeyService, HotkeyEntry } from "../services/hotkey-services";
+import type { TemplateSource } from "../processors/parse-config";
+import { mergeManagedConfig, hasOutsideManagedEdit } from "./template-update";
+import { updateTemplateFile } from "./template-storage";
 
 /** 外部设置插件里本模态框用到的字段。 */
 interface PrefixSettingsPlugin {
@@ -30,6 +33,8 @@ export class ScriptPreviewModal extends Modal {
 	private script: string;
 	private platform: string;
 	private importedFile: TFile | null;
+	private source: TemplateSource | null;
+	private unsafeUpdate: boolean;
 	private settings: SyncScriptGeneratorSettings;
 	private prefix: string;
 	private type: string;
@@ -46,11 +51,24 @@ export class ScriptPreviewModal extends Modal {
 		platform: string,
 		type: string,
 		importedFile: TFile | null,
+		source: TemplateSource | null = null,
+		unsafeUpdate = false,
 	) {
 		super(app);
 		this.script = script;
 		this.platform = platform;
 		this.importedFile = importedFile;
+		this.settings = settings;
+		this.source = source;
+		this.unsafeUpdate = unsafeUpdate;
+		if (source && importedFile) {
+			const merged = mergeManagedConfig(source.content, script, source.content, source);
+			if (merged.ok) this.script = merged.content;
+			else this.switchToSaveCopy("模板无法安全更新，已改为另存副本");
+		} else if (importedFile) {
+			this.switchToSaveCopy("旧模板无法安全分区，已改为另存副本");
+		}
+		if (this.unsafeUpdate && this.importedFile) this.switchToSaveCopy("模板含未知字段，已改为另存副本");
 		this.settings = settings;
 		this.type = type;
 
@@ -145,21 +163,28 @@ export class ScriptPreviewModal extends Modal {
 					.onClick(async () => {
 						const content = view.state.doc.toString();
 						if (this.importedFile) {
-							await this.app.vault.modify(
-								this.importedFile,
-								content,
-							);
-							new Notice(
-								t("SCRIPT_PREVIEW_NOTICE_UPDATED").replace(
-									"${path}",
-									this.importedFile.path,
-								),
-							);
+							try {
+								if (!this.source) throw new Error("缺少来源快照，已停止更新");
+								if (hasOutsideManagedEdit(this.script, content, this.source)) throw new Error("预览中修改了托管块外内容，请仅编辑配置块，或关闭后另存副本");
+								const merged = mergeManagedConfig(this.source.content, content, await this.app.vault.read(this.importedFile), this.source);
+								if (!merged.ok) throw new Error(merged.code === "CONFLICT" ? "模板已被外部修改，请重新导入或另存副本" : "旧模板无法安全更新，请另存副本");
+								this.source = await updateTemplateFile(this.app, this.importedFile, this.source, merged.content, Date.now());
+								new Notice(`${t("SCRIPT_PREVIEW_NOTICE_UPDATED").replace("${path}", this.importedFile.path)}（已备份）`);
+							} catch (error) {
+								new Notice(`更新失败：${String(error)}`);
+								return;
+							}
 						} else {
-							await this.app.vault.create(
-								this.targetFilePath,
-								content,
-							);
+							if (this.app.vault.getAbstractFileByPath(this.targetFilePath)) {
+								new Notice("目标文件已存在，请更换文件名");
+								return;
+							}
+							try {
+								await this.app.vault.create(this.targetFilePath, content);
+							} catch (error) {
+								new Notice(`保存失败：${String(error)}`);
+								return;
+							}
 							new Notice(
 								t("SCRIPT_PREVIEW_NOTICE_SAVED").replace(
 									"${file}",
@@ -194,16 +219,22 @@ export class ScriptPreviewModal extends Modal {
 										key,
 									);
 								} catch (error) {
-									// console.error(
-									// 	"Failed to add hotkey",
-									// 	error,
-									// );
+									new Notice(`模板已保存，但热键绑定失败：${String(error)}。请在命令面板手动绑定 templater-obsidian:${this.targetFilePath}`);
 								}
 							}
 						}
 						this.close();
 					});
 			});
+	}
+
+	private switchToSaveCopy(reason: string) {
+		const originalName = this.importedFile?.basename ?? this.templateName ?? "模板";
+		this.importedFile = null;
+		this.source = null;
+		this.templateName = `${originalName}-副本-${Date.now()}`;
+		this.makeTargetFilePath();
+		new Notice(reason);
 	}
 
 	makeTemplateName() {

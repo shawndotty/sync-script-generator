@@ -43,6 +43,7 @@ export class GeneratorView extends ItemView {
 	activeOption: SyncOption | null = null;
 	importedFile: TFile | null = null;
 	source: TemplateSource | null = null;
+	unsafeUpdate = false;
 	activeTab: "Root" | "Vault" | "Folder" = "Root";
 	plugin: SyncScriptGeneratorPlugin;
 	platformListCollapsed = false;
@@ -787,6 +788,7 @@ export class GeneratorView extends ItemView {
 			this.folderSettings = result.folderSettings;
 			this.importedFile = file;
 			this.source = result.source;
+			this.unsafeUpdate = result.unsafeUpdate;
 			const message = result.unsafeUpdate
 				? `${file.basename}：含未知字段，仅可查看/另存副本，不能直接覆盖`
 				: t("GENERATOR_VIEW_NOTICE_IMPORTED").replace("${file}", file.basename);
@@ -826,6 +828,8 @@ export class GeneratorView extends ItemView {
 			this.platform,
 			"Sync",
 			this.importedFile,
+			this.source,
+			this.unsafeUpdate,
 		).open();
 	}
 

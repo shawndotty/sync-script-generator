@@ -6,7 +6,7 @@ const jiti = createJiti(import.meta.url, { moduleCache: false, alias: { obsidian
 const { mergeManagedConfig } = await jiti.import('../src/modals/template-update.ts');
 
 const original = '前言\n// SSG:BEGIN CONFIG\n旧配置\n// SSG:END CONFIG\n手工代码\n';
-const generated = '<%*\nconst airtable = {\n    apiKey: "新值"\n};\nawait tp.user.ObSyncAirtable(tp, this.app, airtable);\n_%>';
+const generated = '<%*\n// SSG:BEGIN CONFIG\nconst airtable = {\n    apiKey: "新值"\n};\n// SSG:END CONFIG\nawait tp.user.ObSyncAirtable(tp, this.app, airtable);\n_%>';
 test('更新仅替换托管配置，块外逐字保留', () => {
 	const result = mergeManagedConfig(original, generated, original, null);
 	assert.ok(result.ok);

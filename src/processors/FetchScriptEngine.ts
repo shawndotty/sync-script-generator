@@ -39,6 +39,7 @@ export class FetchScriptEngine {
 			)}} = app.plugins.plugins["${pluginName}"].settings;\n\n`;
 		}
 
+		script += "// SSG:BEGIN CONFIG\n";
 		script += `const ${varName} = {\n`;
 
 		// Root Settings
@@ -158,7 +159,7 @@ export class FetchScriptEngine {
 			script += "    ]\n";
 		}
 
-		script += "};\n\n";
+		script += "};\n// SSG:END CONFIG\n\n";
 
 		const methodName = "ObSync" + platform;
 		script +=
