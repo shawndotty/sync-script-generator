@@ -30,6 +30,7 @@ import { PresetMigrationModal } from "../modals/PresetMigrationModal";
 import { normalizePreset } from "../models/preset-normalize";
 import { checkExecutionAvailability } from "../services/execution-services";
 import { confirmAction } from "../modals/ConfirmationModal";
+import { DraftController, type GeneratorDraft } from "../services/draft-service";
 import SyncScriptGeneratorPlugin from "../main";
 import { t } from "../lang/helpers";
 import { buildSyncGraphFromState } from "../models/relationship";
@@ -50,6 +51,7 @@ export class GeneratorView extends ItemView {
 	plugin: SyncScriptGeneratorPlugin;
 	platformListCollapsed = false;
 	rightPanelCollapsed = false;
+	private draft: DraftController<{ platform: Platform; rootSettings: Record<string, string>; vaultSettings: SettingMap; folderSettings: FolderSetting[] }>;
 
 	// UI Elements
 	middleContainer: HTMLElement;
@@ -58,7 +60,18 @@ export class GeneratorView extends ItemView {
 	constructor(leaf: WorkspaceLeaf, plugin: SyncScriptGeneratorPlugin) {
 		super(leaf);
 		this.plugin = plugin;
+		this.draft = new DraftController({
+			app: this.app, settings: plugin.settings, save: () => plugin.saveSettings(), kind: "syncDraft",
+			getState: () => ({ platform: this.platform, rootSettings: this.rootSettings, vaultSettings: this.vaultSettings, folderSettings: this.folderSettings }),
+			applyDraft: (draft: GeneratorDraft, source) => {
+				this.platform = draft.platform; this.rootSettings = draft.rootSettings; this.vaultSettings = draft.vaultSettings ?? {};
+				this.folderSettings = draft.folderSettings as FolderSetting[];
+				this.source = source; const file = source ? this.app.vault.getAbstractFileByPath(source.path) : null; this.importedFile = file instanceof TFile ? file : null; this.unsafeUpdate = false;
+			},
+		});
 	}
+
+	async onClose() { await this.draft.flush(); }
 
 	getViewType() {
 		return GENERATOR_VIEW_TYPE;
@@ -73,6 +86,7 @@ export class GeneratorView extends ItemView {
 	}
 
 	async onOpen() {
+		await this.draft.start();
 		const container = this.contentEl;
 		container.empty();
 		container.addClass("sync-generator-container");
@@ -140,11 +154,14 @@ export class GeneratorView extends ItemView {
 			});
 			if (p === this.platform) item.addClass("is-active");
 
-			item.onclick = () => {
+			item.onclick = () => { void (async () => {
+				if (this.draft.hasDirty() && !await confirmAction(this.app, "切换平台", "当前编辑尚未保存，仍要切换吗？", "保存并切换")) return;
+				await this.draft.flush();
 				this.platform = p;
 				// Reset imported file context when switching platforms manually
 				this.importedFile = null;
 				this.source = null;
+				this.draft.setSource(null);
 				this.rootSettings = {};
 				this.vaultSettings = {};
 				this.folderSettings = [];
@@ -156,7 +173,8 @@ export class GeneratorView extends ItemView {
 				this.renderMiddleColumn();
 				this.activeOption = null;
 				this.renderRightColumn();
-			};
+			})();
+		};
 		});
 	}
 
@@ -202,6 +220,16 @@ export class GeneratorView extends ItemView {
 			.setButtonText("迁移预设")
 			.setIcon("arrow-right-left")
 			.onClick(() => this.openPresetMigration());
+
+		new ButtonComponent(actionBar)
+			.setButtonText("丢弃草稿")
+			.setIcon("trash")
+			.onClick(() => {
+				this.rootSettings = {}; this.vaultSettings = {}; this.folderSettings = []; this.source = null; this.importedFile = null;
+				this.draft.clear();
+				void this.plugin.saveSettings();
+				this.renderMiddleColumn();
+			});
 
 		new ButtonComponent(actionBar)
 			.setButtonText(t("GENERATOR_VIEW_BTN_SAVE_PRESET"))
@@ -424,7 +452,7 @@ export class GeneratorView extends ItemView {
 							t("GENERATOR_VIEW_FOLDER_PATH_NAME"),
 						)
 							.setValue(folder.folderName)
-							.onChange((val) => (folder.folderName = val));
+							.onChange((val) => { folder.folderName = val; this.draft.markDirty(); });
 						this.addFocusListener(text.inputEl, {
 							name: "folderName",
 							title: t("GENERATOR_VIEW_FOLDER_PATH_NAME"),
@@ -526,6 +554,7 @@ export class GeneratorView extends ItemView {
 				);
 			});
 		}
+		this.draft.markDirty();
 	}
 
 	openRelationshipDiagram() {
@@ -565,7 +594,7 @@ export class GeneratorView extends ItemView {
 					.setValue(
 						Boolean(target[opt.name] ?? opt.defaultValue === "true"),
 					)
-					.onChange((val) => (target[opt.name] = val));
+					.onChange((val) => { target[opt.name] = val; this.draft.markDirty(); });
 				handleFocus(toggle.toggleEl);
 			});
 		} else if (opt.valueType === "object") {
@@ -770,14 +799,12 @@ export class GeneratorView extends ItemView {
 	}
 
 	openImportModal() {
-		new ImportModal(this.app, (file) => { void this.importTemplate(file); }, [
-			this.platform,
-			"Sync",
-			"-TP-",
-		]).open();
+		new ImportModal(this.app, (file) => { void this.importTemplate(file); }, [], this.plugin.settings.syncTemplateFolder).open();
 	}
 
 	async importTemplate(file: TFile) {
+		if (this.draft.hasDirty() && !await confirmAction(this.app, "导入模板", "当前编辑尚未保存，仍要替换吗？", "保存并导入")) return;
+		await this.draft.flush();
 		let content: string;
 		try { content = await this.app.vault.read(file); }
 		catch (error) { new Notice(`无法读取模板：${String(error)}`); return; }
@@ -790,6 +817,7 @@ export class GeneratorView extends ItemView {
 			this.folderSettings = result.folderSettings;
 			this.importedFile = file;
 			this.source = result.source;
+			this.draft.setSource(result.source);
 			this.unsafeUpdate = result.unsafeUpdate;
 			const message = result.unsafeUpdate
 				? `${file.basename}：含未知字段，仅可查看/另存副本，不能直接覆盖`
@@ -893,6 +921,8 @@ export class GeneratorView extends ItemView {
 	}
 
 	async loadPreset(preset: ConfigPreset) {
+		if (this.draft.hasDirty() && !await confirmAction(this.app, "加载预设", "当前编辑尚未保存，仍要替换吗？", "保存并加载")) return;
+		await this.draft.flush();
 		try { preset = normalizePreset(preset, "Sync"); }
 		catch (error) { new Notice(`预设无法加载：${String(error)}`); return; }
 		this.platform = preset.platform;
@@ -901,6 +931,7 @@ export class GeneratorView extends ItemView {
 		this.folderSettings = JSON.parse(JSON.stringify(preset.folderSettings)) as FolderSetting[];
 		this.importedFile = null;
 		this.source = null;
+		this.draft.setSource(null);
 
 		// Update UI
 		const platformList = this.containerEl.querySelector(".platform-list");

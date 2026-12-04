@@ -6,11 +6,14 @@ import { t, TranslationKey } from "./lang/helpers";
 import { TabbedSettings } from "ui/tabbed-settings";
 import { FolderPickerModal } from "ui/pickers/folder-picker";
 import { SUPPORTED_PLATFORMS } from "./models/platform-registry";
+import type { GeneratorDraft } from "./services/draft-service";
 
 export interface SyncScriptGeneratorSettings {
 	mySetting: string;
 	presets: ConfigPreset[];
 	fetchPresets: FetchConfigPreset[];
+	syncDraft?: GeneratorDraft;
+	fetchDraft?: GeneratorDraft;
 	syncPlatform: "IOTO" | "obSyncWithMDB";
 	syncTemplateFolder: string;
 	fetchTemplateFolder: string;
@@ -330,7 +333,8 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 									this.display(); // Refresh to show updated value
 								})();
 							},
-								[platform, "Sync", "-TP-"],
+								[],
+							this.plugin.settings.syncTemplateFolder,
 							).open();
 						});
 				})
@@ -403,7 +407,8 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 									this.display(); // Refresh to show updated value
 								})();
 							},
-								[platform, "Fetch", "-TP-"],
+								[],
+							this.plugin.settings.fetchTemplateFolder,
 							).open();
 						});
 				})

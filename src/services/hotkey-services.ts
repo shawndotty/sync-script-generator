@@ -1,182 +1,69 @@
 import { App, Command, Modifier, Notice } from "obsidian";
 import { t } from "../lang/helpers";
 
-/** Obsidian 内部热键管理器（非公开 API，只声明本插件用到的成员）。 */
 interface HotkeyManager {
-	customKeys: HotkeysConfig;
+	customKeys: Record<string, HotkeyEntry[]>;
 	setHotkeys?: (commandId: string, hotkeys: HotkeyEntry[]) => void;
-	save: () => void;
+	save?: () => void;
 }
-
 type AppWithInternals = App & {
 	hotkeyManager?: HotkeyManager;
-	commands: App["commands"] & {
-		findCommand: (id: string) => Command | undefined;
-	};
+	commands: App["commands"] & { findCommand?: (id: string) => Command | undefined };
 };
+export interface HotkeyEntry { modifiers: Modifier[]; key: string }
+type HotkeysConfig = Record<string, HotkeyEntry[]>;
 
-export interface HotkeyEntry {
-	modifiers: Modifier[];
-	key: string;
-}
-
-interface HotkeysConfig {
-	[commandId: string]: HotkeyEntry[];
+function manualHint(templatePath: string): string {
+	return `请在设置 → 快捷键中搜索 templater-obsidian:${templatePath} 并手动绑定`;
 }
 
 export class HotkeyService {
-	/**
-	 * Gets the hotkey for a Templater template from hotkeys.json
-	 * @param app The Obsidian App instance
-	 * @param templatePath The path to the template file (relative to vault root)
-	 * @returns The first hotkey found or null if none exists
-	 */
-	static async getTemplaterHotkey(
-		app: App,
-		templatePath: string,
-	): Promise<HotkeyEntry | null> {
-		const configDir = app.vault.configDir;
-		const hotkeysPath = `${configDir}/hotkeys.json`;
-		const adapter = app.vault.adapter;
-
+	static async getTemplaterHotkey(app: App, templatePath: string): Promise<HotkeyEntry | null> {
 		try {
-			if (await adapter.exists(hotkeysPath)) {
-				const content = await adapter.read(hotkeysPath);
-				const hotkeysConfig = JSON.parse(content) as HotkeysConfig;
-
-				const commandId = `templater-obsidian:${templatePath}`;
-
-				if (
-					hotkeysConfig[commandId] &&
-					hotkeysConfig[commandId].length > 0
-				) {
-					return hotkeysConfig[commandId][0] || null;
-				}
-			}
+			const path = `${app.vault.configDir}/hotkeys.json`;
+			if (!(await app.vault.adapter.exists(path))) return null;
+			const config = JSON.parse(await app.vault.adapter.read(path)) as HotkeysConfig;
+			return config[`templater-obsidian:${templatePath}`]?.[0] ?? null;
 		} catch (error) {
-			// console.error("Failed to read hotkeys.json", error);
+			new Notice(`读取热键失败：${String(error)}`);
+			return null;
 		}
-
-		return null;
 	}
 
-	static async checkHotkeyConflict(
-		app: App,
-		modifiers: Modifier[],
-		key: string,
-		ignoreCommandId?: string,
-	): Promise<boolean> {
-		const configDir = app.vault.configDir;
-		const hotkeysPath = `${configDir}/hotkeys.json`;
-		const adapter = app.vault.adapter;
-
+	static async checkHotkeyConflict(app: App, modifiers: Modifier[], key: string, ignoreCommandId?: string): Promise<boolean> {
 		try {
-			if (await adapter.exists(hotkeysPath)) {
-				const content = await adapter.read(hotkeysPath);
-				const hotkeysConfig = JSON.parse(content) as HotkeysConfig;
-
-				for (const cmdId in hotkeysConfig) {
-					if (ignoreCommandId && cmdId === ignoreCommandId) continue;
-
-					const entries = hotkeysConfig[cmdId];
-					if (!entries) continue;
-					const conflict = entries.some(
-						(entry) =>
-							entry.key === key &&
-							entry.modifiers.length === modifiers.length &&
-							entry.modifiers.every((m) => modifiers.includes(m)),
-					);
-
-					if (conflict) return true;
-				}
-			}
+			const path = `${app.vault.configDir}/hotkeys.json`;
+			if (!(await app.vault.adapter.exists(path))) return false;
+			const config = JSON.parse(await app.vault.adapter.read(path)) as HotkeysConfig;
+			return Object.entries(config).some(([id, entries]) => id !== ignoreCommandId && entries?.some((entry) =>
+				entry.key === key && entry.modifiers.length === modifiers.length && entry.modifiers.every((modifier) => modifiers.includes(modifier))));
 		} catch (error) {
-			// console.error("Failed to check hotkey conflict", error);
+			new Notice(`检查热键冲突失败：${String(error)}`);
+			return true;
 		}
-		return false;
 	}
 
-	/**
-	 * Adds or updates a hotkey for a Templater template in hotkeys.json
-	 * @param app The Obsidian App instance
-	 * @param templatePath The path to the template file (relative to vault root)
-	 * @param modifiers Array of modifiers (e.g., ["Mod", "Shift"])
-	 * @param key The key to trigger the command
-	 */
-	static async addTemplaterHotkey(
-		app: App,
-		templatePath: string,
-		modifiers: Modifier[],
-		key: string,
-	): Promise<void> {
+	static async addTemplaterHotkey(app: App, templatePath: string, modifiers: Modifier[], key: string): Promise<void> {
 		const commandId = `templater-obsidian:${templatePath}`;
-		const hotkeyManager = (app as AppWithInternals).hotkeyManager;
-
-		if (hotkeyManager) {
-			try {
-				// 1. Get existing hotkeys for this command
-				let hotkeys: HotkeyEntry[] = [];
-				if (
-					hotkeyManager.customKeys &&
-					hotkeyManager.customKeys[commandId]
-				) {
-					hotkeys = [...hotkeyManager.customKeys[commandId]];
-				}
-
-				// 2. Check if hotkey already exists
-				const hotkeyExists = hotkeys.some(
-					(entry: HotkeyEntry) =>
-						entry.key === key &&
-						entry.modifiers.length === modifiers.length &&
-						entry.modifiers.every((m) => modifiers.includes(m)),
-				);
-
-				if (!hotkeyExists) {
-					// 3. Add new hotkey
-					const newHotkey = { modifiers, key };
-					hotkeys.push(newHotkey);
-
-					// 4. Update customKeys (Source of Truth for persistence)
-					hotkeyManager.customKeys[commandId] = hotkeys;
-
-					// 5. Update runtime hotkeys (if command exists)
-					// Wait for command to be registered
-					const maxRetries = 20;
-					const retryInterval = 100;
-
-					const applyHotkey = async (attempt: number) => {
-					const command = (app as AppWithInternals).commands.findCommand(
-						commandId,
-					);
-						if (command) {
-							if (hotkeyManager.setHotkeys) {
-								hotkeyManager.setHotkeys(commandId, hotkeys);
-							}
-							hotkeyManager.save();
-							new Notice(
-								t("HOTKEY_APPLIED_SUCCESSFULLY", [commandId]),
-								2000,
-							);
-						} else if (attempt < maxRetries) {
-							setTimeout(() => {
-								void applyHotkey(attempt + 1);
-							}, retryInterval);
-						} else {
-							// console.warn(
-							// 	`Command ${commandId} not found after ${maxRetries} attempts`,
-							// );
-							// Even if command is not found yet, save the config
-							hotkeyManager.save();
-						}
-					};
-
-					void applyHotkey(0);
-				}
-			} catch (error) {
-				// console.error("Failed to add hotkey via manager", error);
-			}
-		} else {
-			// console.error("HotkeyManager not available");
+		const internal = app as AppWithInternals;
+		const manager = internal.hotkeyManager;
+		if (!manager) throw new Error(`Obsidian 热键接口不可用。${manualHint(templatePath)}`);
+		if (typeof internal.commands.findCommand !== "function" || !internal.commands.findCommand(commandId)) {
+			throw new Error(`Templater 命令尚未注册。${manualHint(templatePath)}`);
+		}
+		const previous = manager.customKeys[commandId] ? [...manager.customKeys[commandId]] : [];
+		const hotkeys = [...previous];
+		if (!hotkeys.some((entry) => entry.key === key && entry.modifiers.length === modifiers.length && entry.modifiers.every((modifier) => modifiers.includes(modifier)))) {
+			hotkeys.push({ modifiers, key });
+		}
+		try {
+			manager.customKeys[commandId] = hotkeys;
+			manager.setHotkeys?.(commandId, hotkeys);
+			manager.save?.();
+			new Notice(t("HOTKEY_APPLIED_SUCCESSFULLY", [commandId]));
+		} catch (error) {
+			manager.customKeys[commandId] = previous;
+			throw new Error(`热键保存失败，已恢复原值：${String(error)}`);
 		}
 	}
 }
