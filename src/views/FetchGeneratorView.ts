@@ -29,6 +29,8 @@ import { FetchPresetLoadModal } from "../modals/FetchPresetLoadModal";
 import { FetchPresetSaveModal } from "../modals/FetchPresetSaveModal";
 import { PresetMigrationModal } from "../modals/PresetMigrationModal";
 import { normalizePreset } from "../models/preset-normalize";
+import { checkExecutionAvailability } from "../services/execution-services";
+import { confirmAction } from "../modals/ConfirmationModal";
 import SyncScriptGeneratorPlugin from "../main";
 import { t } from "../lang/helpers";
 import { ObjectEditModal } from "../modals/ObjectEditModal";
@@ -651,7 +653,21 @@ export class FetchGeneratorView extends ItemView {
 		}
 	}
 
-	generateScript() {
+	async generateScript() {
+		const check = checkExecutionAvailability(this.app, this.plugin.settings.syncPlatform || "IOTO", "Fetch", this.platform);
+		if (!check.available) {
+			new Notice(`请先安装并启用执行插件 ${check.pluginId}，再生成脚本`);
+			return;
+		}
+		if (check.missingKeys.length || !check.methodAvailable) {
+			const details = [...check.missingKeys.map((key) => `缺少设置键 ${key}`), ...(!check.methodAvailable ? [`运行态缺少 ObSync${this.platform} 方法`] : [])].join("；");
+			if (await confirmAction(this.app, "执行端能力不完整", `${details}。仍要生成脱离当前环境的脚本吗？`, "仍然生成")) this.openPreview();
+			return;
+		}
+		this.openPreview();
+	}
+
+	private openPreview() {
 		const script = FetchScriptEngine.generate(
 			this.platform,
 			this.rootSettings,
