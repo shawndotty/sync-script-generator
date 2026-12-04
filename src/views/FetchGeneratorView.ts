@@ -36,7 +36,7 @@ import { t } from "../lang/helpers";
 import { ObjectEditModal } from "../modals/ObjectEditModal";
 import { ArrayEditModal } from "../modals/ArrayEditModal";
 import { normalizeAttachmentSettings } from "../models/attachment-settings";
-import { addAttachmentSourceControl, attachmentDisplayValue } from "../ui/attachment-source-control";
+import { addAttachmentSourceControl, applyAttachmentNumberInput, attachmentDisplayValue } from "../ui/attachment-source-control";
 import { buildFetchGraphFromState } from "../models/relationship";
 import { graphToMermaid } from "../utils/mermaid";
 import { RelationshipDiagramModal } from "../modals/RelationshipDiagramModal";
@@ -572,9 +572,7 @@ export class FetchGeneratorView extends ItemView {
 			s.addText((text) => {
 				text.inputEl.type = "number";
 				text.setValue(attachmentDisplayValue(target, opt.name, opt.defaultValue)).onChange((val) => {
-					const number = Number(val);
-					if (val.trim() === "" || !Number.isFinite(number) || number < 0 || (opt.name !== "batchDelayMs" && !Number.isInteger(number)) || (opt.name === "maxAttachmentChunks" && number < 1) || (opt.name === "chunkSize" && number < 1)) delete target[opt.name];
-					else target[opt.name] = number;
+					applyAttachmentNumberInput(target, opt.name, val);
 					markDirty();
 				});
 				handleFocus(text.inputEl);

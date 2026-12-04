@@ -11,6 +11,8 @@ const { FETCH_OPTIONS } = await jiti.import('../src/models/constantsFetch.ts');
 const { ATTACHMENT_DEFAULTS, normalizeAttachmentSettings, normalizeAttachmentValue } = await jiti.import('../src/models/attachment-settings.ts');
 const { normalizePreset, migratePreset, previewPresetMigration } = await jiti.import('../src/models/preset-normalize.ts');
 const { getRequiredSettingKeys } = await jiti.import('../src/models/platform-registry.ts');
+const { applyAttachmentNumberInput } = await jiti.import('../src/ui/attachment-source-control.ts');
+const { notices } = await jiti.import('./stubs/obsidian.mjs');
 
 const fields = Object.keys(ATTACHMENT_DEFAULTS);
 const globalSource = (key) => ({ kind: 'globalSetting', key });
@@ -104,6 +106,17 @@ test('附件归一化拒绝损坏来源与非法数值', () => {
 	assert.equal(normalizeAttachmentValue('chunkSize', 1.5, 'Vault'), undefined);
 	assert.equal(normalizeAttachmentValue('batchDelayMs', 1.5, 'Vault'), 1.5);
 	assert.deepEqual(normalizeAttachmentValue('attachmentExtensions', '.PDF,png,pdf', 'Vault'), ['pdf', 'png']);
+});
+
+test('数字输入保留合法 number，非法值删除并提示', () => {
+	const target = { chunkSize: 10 };
+	applyAttachmentNumberInput(target, 'chunkSize', '2048');
+	assert.equal(target.chunkSize, 2048);
+	applyAttachmentNumberInput(target, 'chunkSize', '-1');
+	assert.equal(target.chunkSize, undefined);
+	assert.ok(notices.some((notice) => notice.includes('chunkSize') && notice.includes('已从生成配置中省略')));
+	applyAttachmentNumberInput(target, 'batchDelayMs', '1.5');
+	assert.equal(target.batchDelayMs, 1.5);
 });
 
 test('未知变量、比较、回退、函数调用与任意展开均失败关闭', () => {

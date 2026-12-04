@@ -37,7 +37,7 @@ import { graphToMermaid } from "../utils/mermaid";
 import { RelationshipDiagramModal } from "../modals/RelationshipDiagramModal";
 import { SUPPORTED_PLATFORMS } from "../models/platform-registry";
 import { normalizeAttachmentSettings } from "../models/attachment-settings";
-import { addAttachmentSourceControl, attachmentDisplayValue } from "../ui/attachment-source-control";
+import { addAttachmentSourceControl, applyAttachmentNumberInput, attachmentDisplayValue } from "../ui/attachment-source-control";
 
 export class GeneratorView extends ItemView {
 	platform: Platform = "Airtable";
@@ -712,10 +712,7 @@ export class GeneratorView extends ItemView {
 			s.addText((text) => {
 				text.inputEl.type = "number";
 				text.setValue(attachmentDisplayValue(target, opt.name, opt.defaultValue)).onChange((val) => {
-					const number = Number(val);
-					if (val.trim() === "" || !Number.isFinite(number) || number < 0 || (opt.name !== "batchDelayMs" && !Number.isInteger(number)) || (opt.name === "maxAttachmentChunks" && number < 1) || (opt.name === "chunkSize" && number < 1)) {
-						delete target[opt.name];
-					} else target[opt.name] = number;
+					applyAttachmentNumberInput(target, opt.name, val);
 					markDirty();
 				});
 				handleFocus(text.inputEl);

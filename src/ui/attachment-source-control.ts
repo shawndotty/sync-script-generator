@@ -1,4 +1,4 @@
-import { Setting } from "obsidian";
+import { Notice, Setting } from "obsidian";
 import { t } from "../lang/helpers";
 import { attachmentSource, customAttachmentDefault } from "../models/attachment-settings";
 import type { SettingMap } from "../types/types";
@@ -20,6 +20,15 @@ export function addAttachmentSourceControl(setting: Setting, target: SettingMap,
 			});
 	});
 	return true;
+}
+
+export function applyAttachmentNumberInput(target: SettingMap, field: string, raw: string): void {
+	const number = Number(raw);
+	const invalid = raw.trim() === "" || !Number.isFinite(number) || number < 0 || (field !== "batchDelayMs" && !Number.isInteger(number)) || (field === "maxAttachmentChunks" && number < 1) || (field === "chunkSize" && number < 1);
+	if (invalid) {
+		delete target[field];
+		if (raw.trim() !== "") new Notice(`${field} 的值无效，已从生成配置中省略`);
+	} else target[field] = number;
 }
 
 export function attachmentDisplayValue(target: SettingMap, field: string, fallback: string): string {
