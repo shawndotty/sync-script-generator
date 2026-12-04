@@ -724,6 +724,7 @@ export default {
 	SCRIPT_PREVIEW_NOTICE_COPIED: "Copied to clipboard",
 	SCRIPT_PREVIEW_NOTICE_SAVED: "Saved to the database as ${file}",
 	SCRIPT_PREVIEW_NOTICE_UPDATED: "Updated ${path}",
+	SCRIPT_PREVIEW_SAVE_TO: `Save to: `,
 	SCRIPT_PREVIEW_TITLE: "Generated script",
 	SECTION_HEADING_WHOLE_MATCH_FOLDER_DESC:
 		"When extracting specified sections from notes, should the exact match mode for specified titles be used?\n\nfalse: Do not use exact match; as long as the note title contains the specified title content, it will be extracted.\ntrue: Use exact match; only when the note title is exactly the same as the specified title content will it be extracted.",

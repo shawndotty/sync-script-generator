@@ -647,6 +647,7 @@ export default {
 	SCRIPT_PREVIEW_NOTICE_COPIED: "已复制到剪贴板",
 	SCRIPT_PREVIEW_NOTICE_SAVED: "已保存到库中为 ${file}",
 	SCRIPT_PREVIEW_NOTICE_UPDATED: "已更新 ${path}",
+	SCRIPT_PREVIEW_SAVE_TO: `保存到：`,
 	SCRIPT_PREVIEW_TITLE: "生成的脚本",
 	SECTION_HEADING_WHOLE_MATCH_FOLDER_DESC:
 		"从笔记中提取指定的章节时，是否使用指定标题的完全匹配模式\n\nfalse 不使用完全匹配，只要笔记标题中包含指定的标题内容，就会被提取\ntrue 使用完全匹配，只有笔记标题和指定的标题内容一模一样时，才会被提取",

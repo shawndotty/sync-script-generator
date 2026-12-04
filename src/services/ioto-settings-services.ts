@@ -52,7 +52,7 @@ export class IotoSettingsService {
 	 * Get the IOTO Settings plugin instance if available
 	 */
 	private getPlugin(): IotoSettingsPlugin | undefined {
-		const plugin = this.app.plugins.plugins["ioto-settings"];
+		const plugin = this.app.plugins?.plugins?.["ioto-settings"];
 		if (!plugin) return undefined;
 		return plugin as unknown as IotoSettingsPlugin | undefined;
 	}
@@ -71,5 +71,15 @@ export class IotoSettingsService {
 		const plugin = this.getPlugin();
 		if (!plugin) return null;
 		return plugin.settings || {};
+	}
+
+	/** 用户自定义模板前缀（已 trim）；未设置或插件未启用返回空串。 */
+	public getUserTemplatePrefix(): string {
+		return (this.getSettings()?.userTemplatePrefix ?? "").trim();
+	}
+
+	/** IOTO 框架目录，如 `0-辅助/IOTO`；未设置返回空串。 */
+	public getFrameworkPath(): string {
+		return this.getSettings()?.IOTOFrameworkPath ?? "";
 	}
 }

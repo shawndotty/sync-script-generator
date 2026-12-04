@@ -646,6 +646,7 @@ export default {
 	SCRIPT_PREVIEW_NOTICE_COPIED: "已複製到剪貼簿",
 	SCRIPT_PREVIEW_NOTICE_SAVED: "已儲存到庫中為 ${file}",
 	SCRIPT_PREVIEW_NOTICE_UPDATED: "已更新 ${path}",
+	SCRIPT_PREVIEW_SAVE_TO: `儲存到：`,
 	SCRIPT_PREVIEW_TITLE: "生成的腳本",
 	SECTION_HEADING_WHOLE_MATCH_FOLDER_DESC:
 		"從筆記中提取指定的章節時，是否使用指定標題的完全匹配模式\n\nfalse 不使用完全匹配，只要筆記標題中包含指定的標題內容，就會被提取\ntrue 使用完全匹配，只有筆記標題和指定的標題內容一模一樣時，才會被提取",

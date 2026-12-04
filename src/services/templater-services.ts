@@ -6,7 +6,7 @@ interface TemplaterCore {
 	append_template_to_active_file?: (file: TFile) => Promise<void>;
 }
 interface TemplaterPlugin {
-	settings?: { enabled_templates_hotkeys?: string[]; [key: string]: unknown };
+	settings?: { templates_folder?: string; enabled_templates_hotkeys?: string[]; [key: string]: unknown };
 	save_settings?: () => Promise<void>;
 	addCommand?: (command: Command) => void;
 	templater?: TemplaterCore;
@@ -17,6 +17,11 @@ export class TemplaterServices {
 
 	private getTemplater(): TemplaterPlugin | undefined {
 		return this.app.plugins.plugins["templater-obsidian"] as unknown as TemplaterPlugin | undefined;
+	}
+
+	/** Templater 的模板根目录；未装/未配置返回空串（调用方据此决定是否分流）。 */
+	public getTemplatesFolder(): string {
+		return this.getTemplater()?.settings?.templates_folder ?? "";
 	}
 
 	async addTemplaterHotkeys(templatePaths: string[] = []): Promise<boolean> {

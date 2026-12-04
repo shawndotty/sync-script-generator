@@ -7,6 +7,9 @@ import { TabbedSettings } from "ui/tabbed-settings";
 import { FolderPickerModal } from "ui/pickers/folder-picker";
 import { SUPPORTED_PLATFORMS } from "./models/platform-registry";
 import type { GeneratorDraft } from "./services/draft-service";
+import { IotoSettingsService } from "./services/ioto-settings-services";
+import { TemplaterServices } from "./services/templater-services";
+import { normalizePrefix, templateSearchRoots } from "./services/template-path-services";
 
 export interface SyncScriptGeneratorSettings {
 	mySetting: string;
@@ -281,6 +284,16 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 			});
 	}
 
+	/** 导入/浏览时同时扫描 MyIOTO 与 <前缀>IOTO，让分流后的新模板可见。 */
+	private resolveSearchRoots(): string[] {
+		const ioto = new IotoSettingsService(this.app);
+		return templateSearchRoots({
+			templaterRoot: new TemplaterServices(this.app).getTemplatesFolder(),
+			frameworkRoot: ioto.getFrameworkPath(),
+			prefix: normalizePrefix(ioto.getUserTemplatePrefix()),
+		});
+	}
+
 	private renderSyncSettings(containerEl: HTMLElement) {
 		new Setting(containerEl)
 			.setName(t("SETTINGS_DEFAULT_SYNC_TEMPLATES_TITLE"))
@@ -333,9 +346,10 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 									this.display(); // Refresh to show updated value
 								})();
 							},
-								{ platform, type: "Sync" },
-							this.plugin.settings.syncTemplateFolder,
-							).open();
+						{ platform, type: "Sync" },
+					this.plugin.settings.syncTemplateFolder,
+					this.resolveSearchRoots(),
+				).open();
 						});
 				})
 				.addExtraButton((button) => {
@@ -407,9 +421,10 @@ export class SyncScriptGeneratorSettingTab extends PluginSettingTab {
 									this.display(); // Refresh to show updated value
 								})();
 							},
-								{ platform, type: "Fetch" },
-							this.plugin.settings.fetchTemplateFolder,
-							).open();
+						{ platform, type: "Fetch" },
+					this.plugin.settings.fetchTemplateFolder,
+					this.resolveSearchRoots(),
+				).open();
 						});
 				})
 				.addExtraButton((button) => {

@@ -6,7 +6,7 @@ export class ImportModal extends FuzzySuggestModal<TFile> {
 	onChoose: (file: TFile) => void;
 	private allVault = false;
 
-	constructor(app: App, onChoose: (file: TFile) => void, private templateScope: TemplateScope, private templateFolder = "") {
+	constructor(app: App, onChoose: (file: TFile) => void, private templateScope: TemplateScope, private templateFolder = "", private roots: string[] = []) {
 		super(app);
 		this.onChoose = onChoose;
 		this.setPlaceholder(t("IMPORT_MODAL_PLACEHOLDER"));
@@ -27,7 +27,13 @@ export class ImportModal extends FuzzySuggestModal<TFile> {
 		const files = this.app.vault.getFiles().filter((file) => file.extension === "md"
 			&& !file.path.includes("/.ssg-backups/") && !file.path.startsWith(".ssg-backups/")
 			&& !file.path.startsWith(`${this.app.vault.configDir}/`));
-		const scoped = this.allVault || !this.templateFolder ? files
+		const inRoots = (file: TFile): boolean => this.roots.some((root) => {
+			const normalized = root.replace(/\/$/, "");
+			return normalized ? file.path.startsWith(`${normalized}/`) : true;
+		});
+		const scoped = this.allVault ? files
+			: this.roots.length ? files.filter(inRoots)
+			: !this.templateFolder ? files
 			: files.filter((file) => file.path.startsWith(this.templateFolder.replace(/\/$/, "") + "/"));
 		return scoped.filter((file) => matchTemplateScope(file.basename, this.templateScope));
 	}

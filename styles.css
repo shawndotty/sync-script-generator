@@ -340,6 +340,13 @@
     max-height: 95vh;
 }
 
+.modal.mod-script-preview .ioto-ssg-target-hint {
+    margin-top: 6px;
+    color: var(--text-faint);
+    font-size: var(--font-ui-smaller);
+    word-break: break-all;
+}
+
 /* Relationship Diagram Modal */
 
 .modal.mod-relationship-diagram {

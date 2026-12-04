@@ -30,6 +30,9 @@ import { normalizePreset } from "../models/preset-normalize";
 import { checkExecutionAvailability, checkExecutionScriptFile, getExecutionWarnings } from "../services/execution-services";
 import { confirmAction } from "../modals/ConfirmationModal";
 import { DraftController, type GeneratorDraft } from "../services/draft-service";
+import { IotoSettingsService } from "../services/ioto-settings-services";
+import { TemplaterServices } from "../services/templater-services";
+import { normalizePrefix, templateSearchRoots } from "../services/template-path-services";
 import SyncScriptGeneratorPlugin from "../main";
 import { t } from "../lang/helpers";
 import { buildSyncGraphFromState } from "../models/relationship";
@@ -818,8 +821,17 @@ export class GeneratorView extends ItemView {
 		}
 	}
 
+	private resolveSearchRoots(): string[] {
+		const ioto = new IotoSettingsService(this.app);
+		return templateSearchRoots({
+			templaterRoot: new TemplaterServices(this.app).getTemplatesFolder(),
+			frameworkRoot: ioto.getFrameworkPath(),
+			prefix: normalizePrefix(ioto.getUserTemplatePrefix()),
+		});
+	}
+
 	openImportModal() {
-		new ImportModal(this.app, (file) => { void this.importTemplate(file); }, { platform: this.platform, type: "Sync" }, this.plugin.settings.syncTemplateFolder).open();
+		new ImportModal(this.app, (file) => { void this.importTemplate(file); }, { platform: this.platform, type: "Sync" }, this.plugin.settings.syncTemplateFolder, this.resolveSearchRoots()).open();
 	}
 
 	async importTemplate(file: TFile) {

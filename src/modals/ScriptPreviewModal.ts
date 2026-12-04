@@ -19,6 +19,13 @@ import { GENERATOR_VIEW_TYPE } from "models/constants";
 import { FETCH_SCRIPT_GENERATOR_VIEW_TYPE } from "models/constantsFetch";
 
 import { TemplaterServices } from "../services/templater-services";
+import { IotoSettingsService } from "../services/ioto-settings-services";
+import {
+	normalizePrefix,
+	resolveTemplateFolder,
+	TEMPLATE_KIND_FOLDER_KEY,
+	type TemplateKind,
+} from "../services/template-path-services";
 import { HotkeyService, HotkeyEntry } from "../services/hotkey-services";
 import type { TemplateSource } from "../processors/parse-config";
 import { mergeManagedConfig, hasOutsideManagedEdit } from "./template-update";
@@ -43,6 +50,7 @@ export class ScriptPreviewModal extends Modal {
 	private hotkey?: HotkeyEntry | null;
 	private isRecordingHotkey = false;
 	private hotkeyBtn?: ButtonComponent;
+	private targetHintEl?: HTMLElement;
 
 	constructor(
 		app: App,
@@ -73,16 +81,18 @@ export class ScriptPreviewModal extends Modal {
 		this.settings = settings;
 		this.type = type;
 
-		const settingsPluginId =
-			this.settings.syncPlatform === "IOTO"
-				? "ioto-settings"
-				: "ob-sync-with-mdb";
-		const settingsPlugin = this.app.plugins.plugins[
-			settingsPluginId
-		] as unknown as PrefixSettingsPlugin | undefined;
-		this.prefix = settingsPlugin?.settings?.userTemplatePrefix || "";
+		this.prefix = normalizePrefix(this.readPrefix()) ?? "";
 		this.makeTemplateName();
 		this.makeTargetFilePath();
+	}
+
+	/** 前缀每次现读：IOTO 走 ioto-settings 服务，ob-sync-with-mdb 保留裸读语义。 */
+	private readPrefix(): string {
+		if (this.settings.syncPlatform === "IOTO") {
+			return new IotoSettingsService(this.app).getUserTemplatePrefix();
+		}
+		const plugin = this.app.plugins?.plugins?.["ob-sync-with-mdb"] as unknown as PrefixSettingsPlugin | undefined;
+		return plugin?.settings?.userTemplatePrefix || "";
 	}
 
 	onOpen() {
@@ -123,6 +133,10 @@ export class ScriptPreviewModal extends Modal {
 						})
 						.inputEl.setCssProps({ width: "100%" })),
 			);
+			this.targetHintEl = this.contentEl.createDiv({
+				cls: "ioto-ssg-target-hint",
+			});
+			this.updateTargetHint();
 		}
 
 		previewSetting.addButton((btn) => {
@@ -177,11 +191,14 @@ export class ScriptPreviewModal extends Modal {
 								return;
 							}
 						} else {
+							// 保存这一刻重算：文件名或前缀可能刚被改过
+							this.makeTargetFilePath();
 							if (this.app.vault.getAbstractFileByPath(this.targetFilePath)) {
 								new Notice("目标文件已存在，请更换文件名");
 								return;
 							}
 							try {
+								await ensureFolder(this.app, parentFolderOf(this.targetFilePath));
 								await this.app.vault.create(this.targetFilePath, content);
 							} catch (error) {
 								new Notice(`保存失败：${String(error)}`);
@@ -254,12 +271,31 @@ export class ScriptPreviewModal extends Modal {
 		if (this.importedFile) {
 			this.targetFilePath = this.importedFile.path;
 		} else {
-			const folderPath =
+			const configured =
 				this.type === "Sync"
 					? this.settings.syncTemplateFolder || ""
 					: this.settings.fetchTemplateFolder || "";
-			this.targetFilePath = `${folderPath}/${this.templateName}.md`;
+			const kind: TemplateKind = this.type === "Fetch" ? "Fetch" : "Sync";
+			const iotoSettings = new IotoSettingsService(this.app);
+			const folder = resolveTemplateFolder({
+				name: this.templateName,
+				kind,
+				prefix: normalizePrefix(this.readPrefix()),
+				configuredFolder: configured,
+				templaterRoot: new TemplaterServices(this.app).getTemplatesFolder(),
+				frameworkRoot: iotoSettings.getFrameworkPath(),
+				kindFolderName: t(TEMPLATE_KIND_FOLDER_KEY[kind]),
+			}).replace(/\/+$/, "");
+			this.targetFilePath = folder
+				? `${folder}/${this.templateName}.md`
+				: `${this.templateName}.md`;
 		}
+		this.updateTargetHint();
+	}
+
+	private updateTargetHint() {
+		if (!this.targetHintEl || this.importedFile) return;
+		this.targetHintEl.setText(`${t("SCRIPT_PREVIEW_SAVE_TO")}${this.targetFilePath}`);
 	}
 
 	updateHotkeyButton() {
@@ -380,5 +416,32 @@ export class ScriptPreviewModal extends Modal {
 	onClose() {
 		document.removeEventListener("keydown", this.handleKeyDown);
 		this.contentEl.empty();
+	}
+}
+
+function parentFolderOf(path: string): string {
+	const index = path.lastIndexOf("/");
+	return index > 0 ? path.slice(0, index) : "";
+}
+
+/**
+ * 逐级建目录：`createFolder` 不会递归建父目录，
+ * `<前缀>IOTO/同步模板` 首次保存时两级都不存在。
+ */
+async function ensureFolder(app: App, folder: string): Promise<void> {
+	const path = folder.replace(/^\/+|\/+$/g, "");
+	if (!path) return;
+
+	let current = "";
+	for (const segment of path.split("/")) {
+		if (!segment) continue;
+		current = current ? `${current}/${segment}` : segment;
+		if (await app.vault.adapter.exists(current)) continue;
+		try {
+			await app.vault.createFolder(current);
+		} catch (error) {
+			// 并发保存可能同时建同一层：确实是「刚被别人建好」才吞掉
+			if (!(await app.vault.adapter.exists(current))) throw error;
+		}
 	}
 }
