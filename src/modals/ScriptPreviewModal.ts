@@ -53,6 +53,7 @@ export class ScriptPreviewModal extends Modal {
 		importedFile: TFile | null,
 		source: TemplateSource | null = null,
 		unsafeUpdate = false,
+		private onUpdated?: (source: TemplateSource) => void,
 	) {
 		super(app);
 		this.script = script;
@@ -169,6 +170,7 @@ export class ScriptPreviewModal extends Modal {
 								const merged = mergeManagedConfig(this.source.content, content, await this.app.vault.read(this.importedFile), this.source);
 								if (!merged.ok) throw new Error(merged.code === "CONFLICT" ? "模板已被外部修改，请重新导入或另存副本" : "旧模板无法安全更新，请另存副本");
 								this.source = await updateTemplateFile(this.app, this.importedFile, this.source, merged.content, Date.now());
+								this.onUpdated?.(this.source);
 								new Notice(`${t("SCRIPT_PREVIEW_NOTICE_UPDATED").replace("${path}", this.importedFile.path)}（已备份）`);
 							} catch (error) {
 								new Notice(`更新失败：${String(error)}`);

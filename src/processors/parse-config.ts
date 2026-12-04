@@ -2,6 +2,8 @@ import { javascriptLanguage } from "@codemirror/lang-javascript";
 import type { SyntaxNode, Tree } from "@lezer/common";
 import type { SettingMap } from "../types/types";
 import { isSupportedPlatform, SUPPORTED_PLATFORMS } from "../models/platform-registry";
+import { SYNC_OPTIONS } from "../models/constants";
+import { FETCH_OPTIONS } from "../models/constantsFetch";
 
 export interface SourceRange { start: number; end: number }
 export interface TemplateSource {
@@ -178,6 +180,10 @@ export function parseConfigContent(content: string, path: string, mtime: number,
 		if (!knownRoot.has(key)) { unsafeUpdate = true; warnings.push(`未知 Root 字段：${key}`); continue; }
 		if (typeof value === "string" && value.includes("${")) continue;
 		rootSettings[key] = typeof value === "string" ? value : JSON.stringify(value);
+	}
+	const knownVault = new Set((type === "Sync" ? SYNC_OPTIONS : FETCH_OPTIONS).filter((option) => option.level === "Vault").map((option) => option.name));
+	for (const key of Object.keys(vaultSettings)) {
+		if (!knownVault.has(key)) { unsafeUpdate = true; warnings.push(`未知 Vault 字段：${key}`); }
 	}
 	const original: TemplateSource = {
 		...createTemplateSource(path, content, mtime),

@@ -23,13 +23,6 @@ export type SettingValue = string | boolean | number | object | null | undefined
 /** 可动态增删键的设置集合（vaultSettings / 目标 setting 对象）。 */
 export type SettingMap = Record<string, SettingValue>;
 
-/** new Function 从模板里解析出的配置对象（只声明本插件使用的字段）。 */
-export interface ParsedScriptConfig {
-	tables?: FolderSetting[];
-	syncSettings?: SettingMap;
-	[key: string]: SettingValue;
-}
-
 /** 把动态设置值安全地转成字符串（对象走 JSON，避免 [object Object]）。 */
 export function settingValueToString(value: unknown): string {
 	if (typeof value === "string") return value;

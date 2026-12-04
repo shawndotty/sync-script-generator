@@ -874,6 +874,7 @@ export class GeneratorView extends ItemView {
 			this.importedFile,
 			this.source,
 			this.unsafeUpdate,
+			(updated) => { this.source = updated; this.draft.setSource(updated); },
 		).open();
 	}
 

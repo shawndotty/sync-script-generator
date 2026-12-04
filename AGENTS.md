@@ -95,7 +95,7 @@ npm run lint
     - `src/types/types.ts` 的 `Platform` 联合类型
     - 两个 View 的平台列表
     - 两个 Engine 的 root 变量映射与调用方法名（`tp.user.ObSync${Platform}`）
-- 从模板解析配置目前通过 `new Function("return " + sanitizedConfig)()` 执行本地字符串（仅来自用户选择/导入的模板内容）；修改相关逻辑时避免扩大执行面，严禁引入任何远程代码路径
+- 模板配置由 `src/processors/parse-config.ts` 使用 Lezer 语法树静态解析，只接受数据字面量；严禁恢复 `new Function` / `eval`，严禁引入远程代码路径
 
 ## 版本与发布
 
