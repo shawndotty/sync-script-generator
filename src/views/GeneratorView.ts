@@ -596,7 +596,7 @@ export class GeneratorView extends ItemView {
 			this.addFocusListener(el, opt);
 		};
 		const markDirty = () => this.draft.markDirty();
-		addAttachmentSourceControl(s, target, opt.name, section, () => this.renderMiddleColumn(), markDirty);
+		addAttachmentSourceControl(s, target, opt.name, section, () => this.renderMiddleColumn(), markDirty, this.platform);
 		const currentSource = target[opt.name];
 		const followsGlobal = !!currentSource && typeof currentSource === "object" && !Array.isArray(currentSource) && "kind" in currentSource && currentSource.kind === "globalSetting";
 		if (followsGlobal) {

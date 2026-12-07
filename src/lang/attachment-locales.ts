@@ -4,14 +4,14 @@ export type AttachmentLocaleKey = `attachment.${AttachmentField}.${"vault" | "fo
 
 const fields = {
 	attachmentSync: {
-		"zh-cn": ["同步附件记录", "上传 Obsidian 附件到 Airtable。", "attachmentSync: true"],
-		"zh-tw": ["同步附件記錄", "上傳 Obsidian 附件到 Airtable。", "attachmentSync: true"],
-		en: ["Sync attachment records", "Upload Obsidian attachments to Airtable.", "attachmentSync: true"],
+		"zh-cn": ["同步附件记录", "上传 Obsidian 附件到目标多维表。", "attachmentSync: true"],
+		"zh-tw": ["同步附件記錄", "上傳 Obsidian 附件到目標多維表。", "attachmentSync: true"],
+		en: ["Sync attachment records", "Upload Obsidian attachments to the target base.", "attachmentSync: true"],
 	},
 	attachmentFieldName: {
-		"zh-cn": ["附件列名", "Airtable 附件本体列名。留空则省略，由执行端按界面语言选择默认列名。", 'attachmentFieldName: "附件"'],
-		"zh-tw": ["附件欄位名", "Airtable 附件本體欄位名。留空則省略，由執行端依介面語言選擇預設欄位名。", 'attachmentFieldName: "附件"'],
-		en: ["Attachment column", "Airtable attachment column. Leave empty to use the executor's language-specific default.", 'attachmentFieldName: "Attachment"'],
+		"zh-cn": ["附件列名", "目标平台附件本体列名。留空则省略，由执行端按界面语言选择默认列名。", 'attachmentFieldName: "附件"'],
+		"zh-tw": ["附件欄位名", "目標平台附件本體欄位名。留空則省略，由執行端依介面語言選擇預設欄位名。", 'attachmentFieldName: "附件"'],
+		en: ["Attachment column", "Attachment body column on the target platform. Leave empty to use the executor's language-specific default.", 'attachmentFieldName: "Attachment"'],
 	},
 	attachmentExtensions: {
 		"zh-cn": ["附件扩展名", "仅同步这些扩展名；统一小写、去重点号并去重。", 'attachmentExtensions: ["pdf", "png"]'],
@@ -19,9 +19,9 @@ const fields = {
 		en: ["Attachment extensions", "Only sync these extensions; lowercased, dots removed and deduplicated.", 'attachmentExtensions: ["pdf", "png"]'],
 	},
 	chunkSize: {
-		"zh-cn": ["分片大小（字节）", "附件分片字节数，默认 3600000；执行端另有硬上限。", "chunkSize: 3600000"],
-		"zh-tw": ["分片大小（位元組）", "附件分片位元組數，預設 3600000；執行端另有硬性上限。", "chunkSize: 3600000"],
-		en: ["Chunk size (bytes)", "Bytes per attachment chunk; default 3600000. The executor also enforces a hard limit.", "chunkSize: 3600000"],
+		"zh-cn": ["分片大小（字节）", "附件分片字节数：Airtable 默认 3600000；Feishu 默认 19922944，单次上传上限 20971520。", "chunkSize: 19922944"],
+		"zh-tw": ["分片大小（位元組）", "附件分片位元組數：Airtable 預設 3600000；Feishu 預設 19922944，單次上傳上限 20971520。", "chunkSize: 19922944"],
+		en: ["Chunk size (bytes)", "Bytes per attachment chunk: Airtable defaults to 3600000; Feishu defaults to 19922944 with a 20971520 per-upload limit.", "chunkSize: 19922944"],
 	},
 	maxAttachmentChunks: {
 		"zh-cn": ["最大附件分片数", "正整数，默认 30；非法值不会写入生成结果。", "maxAttachmentChunks: 30"],

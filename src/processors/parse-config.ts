@@ -1,7 +1,7 @@
 import { javascriptLanguage } from "@codemirror/lang-javascript";
 import type { SyntaxNode, Tree } from "@lezer/common";
-import type { SettingMap } from "../types/types";
-import { isSupportedPlatform, SUPPORTED_PLATFORMS } from "../models/platform-registry";
+import type { Platform, SettingMap } from "../types/types";
+import { getAttachmentKey, isAttachmentPlatform, isSupportedPlatform, SUPPORTED_PLATFORMS, type AttachmentPlatform } from "../models/platform-registry";
 import { SYNC_OPTIONS } from "../models/constants";
 import { FETCH_OPTIONS } from "../models/constantsFetch";
 import { getGlobalAttachmentKey, isAttachmentField, isGlobalSettingSource, normalizeAttachmentSettings, normalizeAttachmentValue } from "../models/attachment-settings";
@@ -61,16 +61,18 @@ function decodeString(raw: string): string {
 }
 
 interface ValueContext {
-	field: string;
+	/** 只有进入附件白名单字段时才设置；Root 与普通模板字符串不携带 field。 */
+	field?: string;
 	level: "Vault" | "Folder";
+	platform: Platform;
 }
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** 只识别默认模板使用的三种全局引用形状；不执行、不求值、不接受任意表达式。 */
-function parseGlobalAttachmentExpression(raw: string, field: string, level: ValueContext["level"]): GlobalSettingValueSource | undefined {
-	if (!isAttachmentField(field) || level !== "Vault") return undefined;
-	const key = getGlobalAttachmentKey(field);
+function parseGlobalAttachmentExpression(raw: string, field: string | undefined, level: ValueContext["level"], platform: Platform): GlobalSettingValueSource | undefined {
+	if (!field || !isAttachmentField(field) || level !== "Vault" || !isAttachmentPlatform(platform)) return undefined;
+	const key = getGlobalAttachmentKey(field, platform);
 	if (!key) return undefined;
 	const variable = "\\$\\{" + escapeRegExp(key) + "\\}";
 	let pattern: RegExp | undefined;
@@ -83,8 +85,8 @@ function parseGlobalAttachmentExpression(raw: string, field: string, level: Valu
 
 function evaluateValue(node: SyntaxNode, source: string, context?: ValueContext): unknown {
 	const raw = source.slice(node.from, node.to);
-	if (context) {
-		const globalSource = parseGlobalAttachmentExpression(raw, context.field, context.level);
+	if (context?.field) {
+		const globalSource = parseGlobalAttachmentExpression(raw, context.field, context.level, context.platform);
 		if (globalSource) return globalSource;
 		if (node.name === "TemplateString" && node.getChild("Interpolation")) throw new UnsupportedValue(`不支持的附件动态表达式：${raw.slice(0, 60)}`);
 	}
@@ -119,15 +121,15 @@ function evaluateValue(node: SyntaxNode, source: string, context?: ValueContext)
 			for (let child = node.firstChild; child; child = child.nextSibling) {
 				if (["{", "}", ",", "LineComment", "BlockComment"].includes(child.name)) continue;
 				if (child.name === "Spread" || (child.name === "Property" && child.firstChild?.name === "Spread")) {
-					const spreadContext: ValueContext = context ?? { field: "attachmentFieldName", level: "Vault" };
+					const spreadContext: ValueContext = context?.field ? context : { field: "attachmentFieldName", level: context?.level ?? "Vault", platform: context?.platform ?? "Airtable" };
 					if (spreadContext.field !== "attachmentFieldName" || spreadContext.level !== "Vault") throw new UnsupportedValue(`不支持展开表达式：${spreadContext.field}`);
 					const expression = child.name === "Property" ? child.getChild("ParenthesizedExpression")?.getChild("ConditionalExpression") : child.nextSibling?.name === "ParenthesizedExpression" ? child.nextSibling.getChild("ConditionalExpression") : undefined;
 					if (!expression || expression.name !== "ConditionalExpression") throw new UnsupportedValue("不支持的条件展开");
 					const parts: SyntaxNode[] = [];
 					for (let part = expression.firstChild; part; part = part.nextSibling) parts.push(part);
 					if (parts.length !== 5 || parts[0]?.name !== "VariableName" || parts[1]?.name !== "LogicOp" || parts[2]?.name !== "ObjectExpression" || parts[3]?.name !== "LogicOp" || parts[4]?.name !== "ObjectExpression") throw new UnsupportedValue("不支持的条件展开");
-					const key = getGlobalAttachmentKey(spreadContext.field);
-					if (!key || source.slice(parts[0].from, parts[0].to) !== key || source.slice(parts[1].from, parts[1].to) !== "?" || source.slice(parts[3].from, parts[3].to) !== ":") throw new UnsupportedValue("条件展开的变量或运算符无效");
+					const key = getAttachmentKey(spreadContext.platform as AttachmentPlatform, "attachmentFieldName");
+					if (spreadContext.field !== "attachmentFieldName" || source.slice(parts[0].from, parts[0].to) !== key || source.slice(parts[1].from, parts[1].to) !== "?" || source.slice(parts[3].from, parts[3].to) !== ":") throw new UnsupportedValue("条件展开的变量或运算符无效");
 					if (source.slice(parts[4].from, parts[4].to).replace(/\s/g, "") !== "{}") throw new UnsupportedValue("条件展开的备用值必须为空对象");
 					const members = parts[2].getChildren("Property");
 					if (members.length !== 1 || parts[2].getChildren("Spread").length > 0) throw new UnsupportedValue("条件展开只能包含一个附件列名");
@@ -146,9 +148,12 @@ function evaluateValue(node: SyntaxNode, source: string, context?: ValueContext)
 				const key = ["String", "Number"].includes(keyNode.name) ? String(evaluateValue(keyNode, source)) : source.slice(keyNode.from, keyNode.to).replace(/:\s*$/, "");
 				const valueNode = child.getChild(":")?.nextSibling;
 				if (!valueNode) throw new UnsupportedValue("不支持对象简写");
-				const childContext = node.parent?.name === "Property" && key === "syncSettings" ? undefined : context;
 				const propertyLevel = key === "syncSettings" || key === "tables" ? "Vault" : level;
-				result[key] = evaluateValue(valueNode, source, childContext ?? (isAttachmentField(key) ? { field: key, level: propertyLevel } : undefined));
+				const platform = context?.platform ?? "Airtable";
+				const childContext: ValueContext = node.parent?.name === "Property" && key === "syncSettings"
+					? { level: propertyLevel, platform }
+					: context ?? { level: propertyLevel, platform };
+				result[key] = evaluateValue(valueNode, source, isAttachmentField(key) ? { ...childContext, field: key, level: propertyLevel } : childContext);
 			}
 			return result;
 		}
@@ -209,7 +214,7 @@ export function parseConfigContent(content: string, path: string, mtime: number,
 	try { object = findConfig(tree, source, platform).object; }
 	catch (error) { return fail("MISSING_CONFIG", error instanceof Error ? error.message : String(error)); }
 	let config: Record<string, unknown>;
-	try { config = evaluateValue(object, source) as Record<string, unknown>; }
+	try { config = evaluateValue(object, source, { level: "Vault", platform }) as Record<string, unknown>; }
 	catch (error) { return fail("UNSUPPORTED_VALUE", error instanceof Error ? error.message : String(error)); }
 	if (!config || typeof config !== "object" || Array.isArray(config)) return fail("INVALID_CONFIG", "配置必须是对象");
 	if (config.syncSettings !== undefined && (!config.syncSettings || typeof config.syncSettings !== "object" || Array.isArray(config.syncSettings))) return fail("INVALID_CONFIG", "syncSettings 必须是对象");

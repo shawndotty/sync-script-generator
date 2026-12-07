@@ -1,11 +1,12 @@
 import { Notice, Setting } from "obsidian";
 import { t } from "../lang/helpers";
 import { attachmentSource, customAttachmentDefault } from "../models/attachment-settings";
-import type { SettingMap } from "../types/types";
+import { isAttachmentPlatform } from "../models/platform-registry";
+import type { Platform, SettingMap } from "../types/types";
 
-/** 三个附件字段共用的来源切换；Folder 不提供全局引用。 */
-export function addAttachmentSourceControl(setting: Setting, target: SettingMap, field: string, level: string, rerender: () => void, markDirty: () => void): boolean {
-	const source = attachmentSource(field as Parameters<typeof attachmentSource>[0]);
+/** 三个附件字段共用的来源切换；Folder 不提供全局引用。platform 省略时按 Airtable 兼容旧调用。 */
+export function addAttachmentSourceControl(setting: Setting, target: SettingMap, field: string, level: string, rerender: () => void, markDirty: () => void, platform: Platform = "Airtable"): boolean {
+	const source = isAttachmentPlatform(platform) ? attachmentSource(field as Parameters<typeof attachmentSource>[0], platform) : undefined;
 	if (!source || level !== "Vault") return false;
 	const value = target[field] ?? source;
 	const global = !!value && typeof value === "object" && !Array.isArray(value) && "kind" in value && value.kind === "globalSetting";
@@ -14,7 +15,7 @@ export function addAttachmentSourceControl(setting: Setting, target: SettingMap,
 			.addOption("custom", t("attachment.source.custom"))
 			.setValue(global ? "global" : "custom")
 			.onChange((choice) => {
-				target[field] = choice === "global" ? source : customAttachmentDefault(field as Parameters<typeof customAttachmentDefault>[0]);
+				target[field] = choice === "global" ? source : customAttachmentDefault(field as Parameters<typeof customAttachmentDefault>[0], platform);
 				markDirty();
 				rerender();
 			});

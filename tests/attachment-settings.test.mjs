@@ -8,7 +8,8 @@ const { ScriptEngine } = await jiti.import('../src/processors/ScriptEngine.ts');
 const { FetchScriptEngine } = await jiti.import('../src/processors/FetchScriptEngine.ts');
 const { SYNC_OPTIONS } = await jiti.import('../src/models/constants.ts');
 const { FETCH_OPTIONS } = await jiti.import('../src/models/constantsFetch.ts');
-const { ATTACHMENT_DEFAULTS, normalizeAttachmentSettings, normalizeAttachmentValue } = await jiti.import('../src/models/attachment-settings.ts');
+const { ATTACHMENT_DEFAULTS, attachmentOptions, customAttachmentDefault, getGlobalAttachmentKey, isGlobalSettingSource, normalizeAttachmentSettings, normalizeAttachmentValue } = await jiti.import('../src/models/attachment-settings.ts');
+const { attachmentLocales } = await jiti.import('../src/lang/attachment-locales.ts');
 const { normalizePreset, migratePreset, previewPresetMigration } = await jiti.import('../src/models/preset-normalize.ts');
 const { getRequiredSettingKeys } = await jiti.import('../src/models/platform-registry.ts');
 const { applyAttachmentNumberInput } = await jiti.import('../src/ui/attachment-source-control.ts');
@@ -19,12 +20,14 @@ const globalSource = (key) => ({ kind: 'globalSetting', key });
 const wrap = (type, body) => `<%*\nconst airtable = ${body};\nawait tp.user.ObSyncAirtable(tp, this.app, airtable${type === 'fetch' ? ', {fetchOnly: true}' : ''});\n_%>`;
 
 for (const [type, options, Engine] of [['Sync', SYNC_OPTIONS, ScriptEngine], ['Fetch', FETCH_OPTIONS, FetchScriptEngine]]) {
-	test(`${type} 七项附件字段仅 Airtable 可见且层级齐全`, () => {
+	test(`${type} 七项附件字段仅 Airtable/Feishu 可见且层级齐全`, () => {
 		for (const field of fields) {
 			const defs = options.filter((option) => option.name === field);
-			assert.deepEqual(defs.map((option) => option.level).sort(), ['Folder', 'Vault']);
+			assert.deepEqual(defs.map((option) => option.level).sort(), ['Folder', 'Folder', 'Vault', 'Vault']);
+			assert.deepEqual(defs.map((option) => option.platforms[0]).sort(), ['Airtable', 'Airtable', 'Feishu', 'Feishu']);
 			for (const option of defs) {
-				assert.deepEqual(option.platforms, ['Airtable']);
+				assert.deepEqual(option.platforms.length, 1);
+				assert.ok(['Airtable', 'Feishu'].includes(option.platforms[0]));
 				assert.equal(option.required, false);
 			}
 		}
@@ -170,4 +173,100 @@ test('非法来源预设与草稿基础校验拒绝加载', () => {
 	broken.vaultSettings.attachmentSync = globalSource('attachmentSyncForAirtable');
 	broken.folderSettings[0].attachmentSync = globalSource('attachmentSyncForAirtable');
 	assert.throws(() => normalizePreset(broken, 'Sync'), /来源无效|来源损坏/);
+});
+
+test('Feishu 两份默认模板夹具可导入且来源不冻结', () => {
+	for (const [Engine, name] of [[ScriptEngine, 'My-TP-OBSyncFeishu.md'], [FetchScriptEngine, 'My-TP-OBFetchFeishu.md']]) {
+		const content = readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+		const result = Engine.parse(content);
+		assert.equal(result.ok, true, result.error);
+		assert.equal(result.platform, 'Feishu');
+		assert.equal(result.unsafeUpdate, false);
+		assert.ok(result.source.managedRange, 'MyIOTO 模板带托管标记');
+		assert.deepEqual(result.vaultSettings.attachmentSync, globalSource('attachmentSyncForFeishu'));
+		const generated = Engine.generate(result.platform, result.rootSettings, result.vaultSettings, result.folderSettings);
+		assert.match(generated, /attachmentSyncForFeishu/);
+		assert.doesNotMatch(generated, /ForAirtable/);
+		assert.equal(Engine.parse(generated).ok, true);
+	}
+});
+
+test('Feishu 生成按平台输出绑定键与七项，Fetch 保留 fetchOnly', () => {
+	for (const [type, Engine] of [['Sync', ScriptEngine], ['Fetch', FetchScriptEngine]]) {
+		const vault = normalizeAttachmentSettings({}, 'Feishu', 'Vault');
+		assert.deepEqual(vault.attachmentSync, globalSource('attachmentSyncForFeishu'));
+		assert.deepEqual(vault.attachmentFieldName, globalSource('attachmentFieldNameForFeishu'));
+		assert.deepEqual(vault.attachmentExtensions, globalSource('attachmentExtensionsForFeishu'));
+		const folders = type === 'Sync'
+			? [{ folderName: 'A', attachmentSync: false, chunkSize: 19922944 }]
+			: [{ targetFolderPath: 'A', attachmentSync: false, chunkSize: 19922944 }];
+		const generated = Engine.generate('Feishu', {}, vault, folders);
+		assert.match(generated, /attachmentSync: `\$\{attachmentSyncForFeishu\}` === "true"/);
+		assert.match(generated, /\.\.\.\(attachmentFieldNameForFeishu \? \{ attachmentFieldName: `\$\{attachmentFieldNameForFeishu\}` \} : \{\}\)/);
+		assert.match(generated, /attachmentExtensions: `\$\{attachmentExtensionsForFeishu \|\| "pdf,png,jpg,jpeg"\}`/);
+		assert.match(generated, /chunkSize: 19922944/);
+		assert.doesNotMatch(generated, /ForAirtable/);
+		if (type === 'Fetch') assert.match(generated, /\{fetchOnly: true\}/);
+		const parsed = Engine.parse(generated);
+		assert.equal(parsed.ok, true, parsed.error);
+		assert.deepEqual(parsed.vaultSettings, vault);
+		assert.equal(parsed.folderSettings[0].attachmentSync, false);
+		assert.equal(parsed.folderSettings[0].chunkSize, 19922944);
+		assert.equal(Engine.generate('Feishu', parsed.rootSettings, parsed.vaultSettings, parsed.folderSettings), generated);
+	}
+});
+
+test('chunkSize 默认值按平台，自定义切换不串台', () => {
+	for (const type of ['Sync', 'Fetch']) {
+		const options = attachmentOptions(type).filter((option) => option.name === 'chunkSize' && option.level === 'Vault');
+		assert.equal(options.find((option) => option.platforms[0] === 'Airtable').defaultValue, '3600000');
+		assert.equal(options.find((option) => option.platforms[0] === 'Feishu').defaultValue, '19922944');
+	}
+	assert.equal(customAttachmentDefault('chunkSize', 'Airtable'), 3600000);
+	assert.equal(customAttachmentDefault('chunkSize', 'Feishu'), 19922944);
+	assert.equal(getGlobalAttachmentKey('attachmentSync', 'Feishu'), 'attachmentSyncForFeishu');
+	assert.equal(isGlobalSettingSource(globalSource('attachmentSyncForFeishu'), 'Airtable'), false);
+	assert.equal(isGlobalSettingSource(globalSource('attachmentSyncForFeishu')), true);
+});
+
+test('跨平台来源键在归一化与静态解析中失败关闭', () => {
+	assert.throws(() => normalizeAttachmentValue('attachmentSync', globalSource('attachmentSyncForFeishu'), 'Vault', 'Airtable'));
+	assert.throws(() => normalizeAttachmentValue('attachmentSync', globalSource('attachmentSyncForAirtable'), 'Vault', 'Feishu'));
+	assert.throws(() => normalizeAttachmentSettings({ attachmentSync: globalSource('attachmentSyncForAirtable') }, 'Feishu', 'Vault'));
+	const cross = '<%*\nconst feishu = {syncSettings:{attachmentSync: `${attachmentSyncForAirtable}` === "true"}};\nawait tp.user.ObSyncFeishu(tp, this.app, feishu);\n_%>';
+	const parsed = ScriptEngine.parse(cross);
+	assert.equal(parsed.ok, false);
+	assert.deepEqual(parsed.vaultSettings, {});
+});
+
+test('Feishu 预设往返保留来源，Feishu↔Airtable 迁移丢弃附件', () => {
+	const feishu = { id: '1', name: '飞书', platform: 'Feishu', rootSettings: {}, vaultSettings: normalizeAttachmentSettings({ attachmentSync: false, attachmentExtensions: ['pdf'] }, 'Feishu', 'Vault'), folderSettings: [{ folderName: 'A', attachmentSync: false, chunkSize: 19922944 }], createdAt: 1, updatedAt: 1 };
+	const normalized = normalizePreset(feishu, 'Sync');
+	assert.equal(normalized.vaultSettings.attachmentSync, false);
+	assert.equal(previewPresetMigration(normalized, 'Feishu', 'Sync').find((row) => row.field === 'Vault.attachmentSync').action, '保留');
+	const same = migratePreset(normalized, 'Feishu', 'Sync', '同平台');
+	assert.equal(same.vaultSettings.attachmentSync, false);
+	assert.equal(same.folderSettings[0].chunkSize, 19922944);
+	const cross = migratePreset(normalized, 'Airtable', 'Sync', '跨平台');
+	assert.equal(cross.vaultSettings.attachmentSync, undefined);
+	assert.deepEqual(cross.folderSettings, [{ folderName: 'A' }]);
+	assert.equal(previewPresetMigration(normalized, 'Airtable', 'Sync').find((row) => row.field === 'Vault.attachmentSync').action, '丢弃');
+});
+
+test('附件三语文案无 Airtable 硬编码且说明两平台默认值', () => {
+	for (const locale of Object.values(attachmentLocales)) {
+		for (const [key, text] of Object.entries(locale)) {
+			if (key.startsWith('attachment.attachmentSync.') || key.startsWith('attachment.attachmentFieldName.')) assert.doesNotMatch(text, /Airtable/, key);
+		}
+		assert.match(locale['attachment.chunkSize.vault.desc'], /19922944/);
+		assert.match(locale['attachment.chunkSize.vault.desc'], /3600000/);
+		assert.match(locale['attachment.chunkSize.vault.desc'], /20971520/);
+	}
+});
+
+test('Feishu obSyncWithMDB 不读取附件全局设置', () => {
+	const generated = ScriptEngine.generate('Feishu', {}, normalizeAttachmentSettings({}, 'Feishu', 'Vault'), [], 'obSyncWithMDB');
+	assert.doesNotMatch(generated, /attachmentSyncForFeishu/);
+	assert.doesNotMatch(generated, /ioto-settings/);
+	assert.ok(generated.includes('ob-sync-with-mdb'));
 });

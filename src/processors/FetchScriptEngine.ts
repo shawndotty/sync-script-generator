@@ -83,7 +83,7 @@ export class FetchScriptEngine {
 			script += "    syncSettings: {\n";
 			vaultOptions.forEach((opt) => {
 				if (isAttachmentField(opt.name)) {
-					const rendered = serializeAttachmentValue(opt.name, normalizedVault[opt.name], "Vault", syncPlatform);
+					const rendered = serializeAttachmentValue(opt.name, normalizedVault[opt.name], "Vault", syncPlatform, platform);
 					if (rendered !== null) script += rendered.startsWith("...") ? `        ${rendered},\n` : `        ${opt.name}: ${rendered},\n`;
 					return;
 				}
@@ -154,7 +154,7 @@ export class FetchScriptEngine {
 				);
 				entries.forEach(([key, val], j) => {
 					if (isAttachmentField(key)) {
-						const rendered = serializeAttachmentValue(key, val, "Folder", syncPlatform);
+						const rendered = serializeAttachmentValue(key, val, "Folder", syncPlatform, platform);
 						if (rendered === null) return;
 						script += `            ${key}: ${rendered}${j < entries.length - 1 ? ",\n" : "\n"}`;
 						return;
