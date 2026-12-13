@@ -3,6 +3,7 @@ import {
 	ATTACHMENT_GLOBAL_KEYS,
 	ATTACHMENT_PLATFORMS,
 	getAttachmentChunkSizeDefault,
+	getAttachmentFields,
 	getAttachmentKey,
 	isAttachmentPlatform,
 	type AttachmentGlobalField,
@@ -32,7 +33,7 @@ export function getGlobalAttachmentKey(field: string, platform: string = DEFAULT
 	return getAttachmentKey(platform, field as AttachmentGlobalField) as GlobalAttachmentSettingKey;
 }
 
-/** 省略 platform 时接受两平台六键；给定 platform 时只接受该平台的键，拒绝跨平台来源。 */
+/** 省略 platform 时接受三平台九键；给定 platform 时只接受该平台的键，拒绝跨平台来源。 */
 export function isGlobalSettingSource(value: unknown, platform?: string): value is GlobalSettingValueSource {
 	if (!value || typeof value !== "object" || Array.isArray(value)) return false;
 	const candidate = value as Record<string, unknown>;
@@ -85,7 +86,10 @@ export function attachmentSource(field: AttachmentField, platform: string = DEFA
 
 export function customAttachmentDefault(field: AttachmentField, platform: string = DEFAULT_ATTACHMENT_PLATFORM): SettingValue {
 	if (field === "attachmentExtensions") return ATTACHMENT_DEFAULTS.attachmentExtensions.split(",");
-	if (field === "chunkSize") return getAttachmentChunkSizeDefault(isAttachmentPlatform(platform) ? platform : DEFAULT_ATTACHMENT_PLATFORM);
+	const resolved = isAttachmentPlatform(platform) ? platform : DEFAULT_ATTACHMENT_PLATFORM;
+	// WPS 不产出分片字段，切「使用自定义值」时也不初始化它们。
+	if (!getAttachmentFields(resolved).includes(field)) return undefined;
+	if (field === "chunkSize") return getAttachmentChunkSizeDefault(resolved);
 	return ATTACHMENT_DEFAULTS[field];
 }
 
@@ -97,7 +101,7 @@ export function attachmentLiteralValue(field: AttachmentField, value: SettingVal
 export function normalizeAttachmentSettings(settings: SettingMap, platform: string, level: "Vault" | "Folder"): SettingMap {
 	const result = { ...settings };
 	if (!isAttachmentPlatform(platform)) return result;
-	for (const field of ATTACHMENT_FIELDS) {
+	for (const field of getAttachmentFields(platform) as readonly AttachmentField[]) {
 		if (result[field] === undefined && level === "Vault") result[field] = attachmentSource(field, platform);
 		if (result[field] !== undefined) {
 			const normalized = normalizeAttachmentValue(field, result[field], level, platform);
@@ -119,6 +123,9 @@ export function validateAttachmentSettings(settings: SettingMap, platform: strin
 
 /** Vault 来源与可选字段；返回 null 表示省略。Folder 只接受归一化字面量。 */
 export function serializeAttachmentValue(field: string, value: SettingValue, level: "Vault" | "Folder", executor: "IOTO" | "obSyncWithMDB", platform: string = DEFAULT_ATTACHMENT_PLATFORM): string | null {
+	const resolved = isAttachmentPlatform(platform) ? platform : DEFAULT_ATTACHMENT_PLATFORM;
+	// WPS 的分片字段是死配置，即使混入来源对象也不序列化。
+	if (!getAttachmentFields(resolved).includes(field)) return null;
 	const normalized = normalizeAttachmentValue(field, value, level, platform);
 	if (normalized === undefined) return null;
 	if (isGlobalSettingSource(normalized, platform)) {
@@ -139,30 +146,33 @@ export function serializeAttachmentValue(field: string, value: SettingValue, lev
 }
 
 export function attachmentOptions(type: "Sync" | "Fetch"): (SyncOption | FetchOption)[] {
-	const fields: { name: AttachmentField; valueType: SyncOption["valueType"]; default: string }[] = [
-		{ name: "attachmentSync", valueType: "boolean", default: "false" },
-		{ name: "attachmentFieldName", valueType: "string", default: "" },
-		{ name: "attachmentExtensions", valueType: "array", default: '["pdf","png","jpg","jpeg"]' },
-		{ name: "chunkSize", valueType: "number", default: "3600000" },
-		{ name: "maxAttachmentChunks", valueType: "number", default: "30" },
-		{ name: "skipAttachmentDownload", valueType: "boolean", default: "false" },
-		{ name: "batchDelayMs", valueType: "number", default: "0" },
-	];
+	const fieldDefs: Record<AttachmentField, { valueType: SyncOption["valueType"]; default: string }> = {
+		attachmentSync: { valueType: "boolean", default: "false" },
+		attachmentFieldName: { valueType: "string", default: "" },
+		attachmentExtensions: { valueType: "array", default: '["pdf","png","jpg","jpeg"]' },
+		chunkSize: { valueType: "number", default: "3600000" },
+		maxAttachmentChunks: { valueType: "number", default: "30" },
+		skipAttachmentDownload: { valueType: "boolean", default: "false" },
+		batchDelayMs: { valueType: "number", default: "0" },
+	};
 	return ATTACHMENT_PLATFORMS.flatMap((platform) =>
 		(["Vault", "Folder"] as const).flatMap((level) => {
 			const levelKey = level === "Vault" ? "vault" as const : "folder" as const;
-			return fields.map(({ name, valueType, default: defaultValue }) => ({
-				name,
-				...(type === "Sync" ? { group: "Attachment", groupOrder: 4 } : {}),
-				title: t(`attachment.${name}.${levelKey}.title`),
-				platforms: [platform],
-				level,
-				required: false,
-				defaultValue: name === "chunkSize" ? String(getAttachmentChunkSizeDefault(platform)) : defaultValue,
-				valueType,
-				description: t(`attachment.${name}.${levelKey}.desc`),
-				example: t(`attachment.${name}.example`),
-			}));
+			return (getAttachmentFields(platform) as readonly AttachmentField[]).map((name) => {
+				const { valueType, default: defaultValue } = fieldDefs[name];
+				return {
+					name,
+					...(type === "Sync" ? { group: "Attachment", groupOrder: 4 } : {}),
+					title: t(`attachment.${name}.${levelKey}.title`),
+					platforms: [platform],
+					level,
+					required: false,
+					defaultValue: name === "chunkSize" ? String(getAttachmentChunkSizeDefault(platform)) : defaultValue,
+					valueType,
+					description: t(`attachment.${name}.${levelKey}.desc`),
+					example: t(`attachment.${name}.example`),
+				};
+			});
 		}),
 	);
 }

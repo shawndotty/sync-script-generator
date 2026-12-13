@@ -1,5 +1,5 @@
 import { App } from "obsidian";
-import { EXECUTION_PLUGINS, getRequiredSettingKeys } from "../models/platform-registry";
+import { EXECUTION_PLUGINS, getExecutionMethodName, getRequiredSettingKeys } from "../models/platform-registry";
 import type { Platform } from "../types/types";
 
 export interface ExecutionAvailability {
@@ -38,7 +38,8 @@ export async function checkExecutionScriptFile(app: App, executor: "IOTO" | "obS
 		return { status: "not-configured", path: null };
 	}
 	const normalized = directory.trim().replace(/^\/+|\/+$/g, "");
-	const path = `${normalized}/${executor === "IOTO" ? "Scripts/" : ""}ObSync${platform}.js`;
+	// 执行函数名可能与平台 id 大小写不一致（WPS → ObSyncWps），复用生成侧的归一化表，避免检测成不存在的 ObSyncWPS.js。
+	const path = `${normalized}/${executor === "IOTO" ? "Scripts/" : ""}${getExecutionMethodName(platform)}.js`;
 	try {
 		return { status: app.vault.getFileByPath(path) ? "present" : "missing", path };
 	} catch {

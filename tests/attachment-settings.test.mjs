@@ -11,7 +11,7 @@ const { FETCH_OPTIONS } = await jiti.import('../src/models/constantsFetch.ts');
 const { ATTACHMENT_DEFAULTS, attachmentOptions, customAttachmentDefault, getGlobalAttachmentKey, isGlobalSettingSource, normalizeAttachmentSettings, normalizeAttachmentValue } = await jiti.import('../src/models/attachment-settings.ts');
 const { attachmentLocales } = await jiti.import('../src/lang/attachment-locales.ts');
 const { normalizePreset, migratePreset, previewPresetMigration } = await jiti.import('../src/models/preset-normalize.ts');
-const { getRequiredSettingKeys } = await jiti.import('../src/models/platform-registry.ts');
+const { getRequiredSettingKeys, getExecutionMethodName, normalizePlatformName, getAttachmentFields } = await jiti.import('../src/models/platform-registry.ts');
 const { applyAttachmentNumberInput } = await jiti.import('../src/ui/attachment-source-control.ts');
 const { notices } = await jiti.import('./stubs/obsidian.mjs');
 
@@ -20,14 +20,16 @@ const globalSource = (key) => ({ kind: 'globalSetting', key });
 const wrap = (type, body) => `<%*\nconst airtable = ${body};\nawait tp.user.ObSyncAirtable(tp, this.app, airtable${type === 'fetch' ? ', {fetchOnly: true}' : ''});\n_%>`;
 
 for (const [type, options, Engine] of [['Sync', SYNC_OPTIONS, ScriptEngine], ['Fetch', FETCH_OPTIONS, FetchScriptEngine]]) {
-	test(`${type} 七项附件字段仅 Airtable/Feishu 可见且层级齐全`, () => {
+	test(`${type} 附件字段按平台取子集：Airtable/Feishu 七项、WPS 五项且层级齐全`, () => {
+		const wpsFields = ['attachmentSync', 'attachmentFieldName', 'attachmentExtensions', 'skipAttachmentDownload', 'batchDelayMs'];
 		for (const field of fields) {
 			const defs = options.filter((option) => option.name === field);
-			assert.deepEqual(defs.map((option) => option.level).sort(), ['Folder', 'Folder', 'Vault', 'Vault']);
-			assert.deepEqual(defs.map((option) => option.platforms[0]).sort(), ['Airtable', 'Airtable', 'Feishu', 'Feishu']);
+			const allowed = wpsFields.includes(field) ? ['Airtable', 'Feishu', 'WPS'] : ['Airtable', 'Feishu'];
+			assert.deepEqual(defs.map((option) => option.level).sort(), allowed.flatMap(() => ['Folder', 'Vault']).sort());
+			assert.deepEqual(defs.map((option) => option.platforms[0]).sort(), allowed.flatMap((platform) => [platform, platform]).sort());
 			for (const option of defs) {
-				assert.deepEqual(option.platforms.length, 1);
-				assert.ok(['Airtable', 'Feishu'].includes(option.platforms[0]));
+				assert.equal(option.platforms.length, 1);
+				assert.ok(allowed.includes(option.platforms[0]));
 				assert.equal(option.required, false);
 			}
 		}
@@ -267,6 +269,98 @@ test('附件三语文案无 Airtable 硬编码且说明两平台默认值', () =
 test('Feishu obSyncWithMDB 不读取附件全局设置', () => {
 	const generated = ScriptEngine.generate('Feishu', {}, normalizeAttachmentSettings({}, 'Feishu', 'Vault'), [], 'obSyncWithMDB');
 	assert.doesNotMatch(generated, /attachmentSyncForFeishu/);
+	assert.doesNotMatch(generated, /ioto-settings/);
+	assert.ok(generated.includes('ob-sync-with-mdb'));
+});
+
+// ===== 新版 WPS（Plan-20261213-175754）=====
+
+test('WPS 平台名与执行函数名归一化，附件字段取五项子集', () => {
+	assert.equal(normalizePlatformName('Wps'), 'WPS');
+	assert.equal(normalizePlatformName('WPS'), 'WPS');
+	assert.equal(normalizePlatformName('Airtable'), 'Airtable');
+	assert.equal(normalizePlatformName('Unknown'), undefined);
+	assert.equal(getExecutionMethodName('WPS'), 'ObSyncWps');
+	assert.equal(getExecutionMethodName('Feishu'), 'ObSyncFeishu');
+	assert.deepEqual(getAttachmentFields('WPS'), ['attachmentSync', 'attachmentFieldName', 'attachmentExtensions', 'skipAttachmentDownload', 'batchDelayMs']);
+	assert.equal(getAttachmentFields('WPS').includes('chunkSize'), false);
+	assert.equal(customAttachmentDefault('chunkSize', 'WPS'), undefined, 'WPS 不初始化分片字段');
+	assert.equal(getGlobalAttachmentKey('attachmentSync', 'WPS'), 'attachmentSyncForWps');
+	assert.equal(isGlobalSettingSource(globalSource('attachmentSyncForWps'), 'WPS'), true);
+	assert.equal(isGlobalSettingSource(globalSource('attachmentSyncForFeishu'), 'WPS'), false, '跨平台来源被拒绝');
+});
+
+test('WPS 两份默认模板夹具可导入：平台 WPS、三键 ForWps、仅 Sync 带托管标记', () => {
+	for (const [Engine, name] of [[ScriptEngine, 'My-TP-OBSyncWPS.md'], [FetchScriptEngine, 'My-TP-OBFetchWPS.md']]) {
+		const content = readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+		const result = Engine.parse(content);
+		assert.equal(result.ok, true, result.error);
+		assert.equal(result.platform, 'WPS');
+		assert.equal(result.unsafeUpdate, false);
+		assert.deepEqual(result.vaultSettings.attachmentSync, globalSource('attachmentSyncForWps'));
+		assert.deepEqual(result.vaultSettings.attachmentExtensions, globalSource('attachmentExtensionsForWps'));
+		if (Engine === ScriptEngine) assert.ok(result.source.managedRange, 'Sync 模板带托管标记');
+		else assert.equal(result.source.managedRange, undefined, 'Fetch 模板无托管标记');
+		const generated = Engine.generate(result.platform, result.rootSettings, result.vaultSettings, result.folderSettings);
+		assert.ok(generated.includes('attachmentSyncForWps'));
+		assert.ok(!generated.includes('ForFeishu') && !generated.includes('ForAirtable'));
+		assert.equal(Engine.parse(generated).ok, true);
+	}
+});
+
+test('WPS 生成输出 ObSyncWps、四 Root + wpsCliPath 与五项受限表达式', () => {
+	for (const [type, Engine] of [['Sync', ScriptEngine], ['Fetch', FetchScriptEngine]]) {
+		const vault = normalizeAttachmentSettings({}, 'WPS', 'Vault');
+		assert.deepEqual(vault.attachmentSync, globalSource('attachmentSyncForWps'));
+		assert.deepEqual(vault.attachmentFieldName, globalSource('attachmentFieldNameForWps'));
+		assert.deepEqual(vault.attachmentExtensions, globalSource('attachmentExtensionsForWps'));
+		const folders = type === 'Sync'
+			? [{ folderName: 'A', attachmentSync: false, batchDelayMs: 0, skipAttachmentDownload: true }]
+			: [{ targetFolderPath: 'A', attachmentSync: false, batchDelayMs: 0, skipAttachmentDownload: true }];
+		const generated = Engine.generate('WPS', {}, vault, folders);
+		assert.ok(generated.includes('attachmentSync: `${attachmentSyncForWps}` === "true"'));
+		assert.ok(generated.includes('...(attachmentFieldNameForWps ? { attachmentFieldName: `${attachmentFieldNameForWps}` } : {})'));
+		assert.ok(generated.includes('attachmentExtensions: `${attachmentExtensionsForWps || "pdf,png,jpg,jpeg"}`'));
+		assert.ok(generated.includes('appID: `${wpsAppIDFor'), '四个业务 Root 存在');
+		assert.ok(generated.includes('wpsCliPath: `${wpsCliPath || ""}`'), 'CLI 路径带空值回退');
+		assert.ok(!generated.includes('wpsUserTokenFor') && !generated.includes('accessToken:'), '无令牌变量');
+		assert.ok(!generated.includes('chunkSize') && !generated.includes('maxAttachmentChunks'), 'WPS 不产出分片字段');
+		assert.ok(generated.includes('await tp.user.ObSyncWps('));
+		if (type === 'Fetch') assert.ok(generated.includes('{fetchOnly: true}'));
+		const parsed = Engine.parse(generated);
+		assert.equal(parsed.ok, true, parsed.error);
+		assert.deepEqual(parsed.vaultSettings, vault);
+		assert.equal(parsed.folderSettings[0].attachmentSync, false);
+		assert.equal(parsed.folderSettings[0].batchDelayMs, 0);
+		assert.equal(parsed.folderSettings[0].skipAttachmentDownload, true);
+		assert.equal(Engine.generate('WPS', parsed.rootSettings, parsed.vaultSettings, parsed.folderSettings), generated, '再生成幂等');
+	}
+});
+
+test('WPS 跨平台来源键失败关闭，预设迁移同平台保留、跨平台丢弃', () => {
+	assert.throws(() => normalizeAttachmentValue('attachmentSync', globalSource('attachmentSyncForFeishu'), 'Vault', 'WPS'));
+	assert.throws(() => normalizeAttachmentValue('attachmentSync', globalSource('attachmentSyncForAirtable'), 'Vault', 'WPS'));
+	const cross = '<%*\nconst wps = {syncSettings:{attachmentSync: `${attachmentSyncForFeishu}` === "true"}};\nawait tp.user.ObSyncWps(tp, this.app, wps);\n_%>';
+	const parsed = ScriptEngine.parse(cross);
+	assert.equal(parsed.ok, false);
+	assert.deepEqual(parsed.vaultSettings, {});
+
+	const wps = { id: '1', name: 'WPS', platform: 'WPS', rootSettings: {}, vaultSettings: normalizeAttachmentSettings({ attachmentSync: false, attachmentExtensions: ['pdf'] }, 'WPS', 'Vault'), folderSettings: [{ folderName: 'A', attachmentSync: false, batchDelayMs: 0 }], createdAt: 1, updatedAt: 1 };
+	const normalized = normalizePreset(wps, 'Sync');
+	assert.equal(normalized.vaultSettings.attachmentSync, false);
+	assert.equal(previewPresetMigration(normalized, 'WPS', 'Sync').find((row) => row.field === 'Vault.attachmentSync').action, '保留');
+	const same = migratePreset(normalized, 'WPS', 'Sync', '同平台');
+	assert.equal(same.vaultSettings.attachmentSync, false);
+	assert.equal(same.folderSettings[0].batchDelayMs, 0);
+	const other = migratePreset(normalized, 'Airtable', 'Sync', '跨平台');
+	assert.equal(other.vaultSettings.attachmentSync, undefined);
+	assert.deepEqual(other.folderSettings, [{ folderName: 'A' }]);
+	assert.equal(previewPresetMigration(normalized, 'Feishu', 'Sync').find((row) => row.field === 'Vault.attachmentSync').action, '丢弃');
+});
+
+test('WPS obSyncWithMDB 不读取附件全局设置', () => {
+	const generated = ScriptEngine.generate('WPS', {}, normalizeAttachmentSettings({}, 'WPS', 'Vault'), [], 'obSyncWithMDB');
+	assert.doesNotMatch(generated, /attachmentSyncForWps/);
 	assert.doesNotMatch(generated, /ioto-settings/);
 	assert.ok(generated.includes('ob-sync-with-mdb'));
 });

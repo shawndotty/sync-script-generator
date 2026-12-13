@@ -5,7 +5,7 @@ import {
 	SettingValue,
 } from "../types/types";
 import { FETCH_OPTIONS } from "../models/constantsFetch";
-import { getRootSettingKeys, isSupportedPlatform } from "../models/platform-registry";
+import { getExecutionMethodName, getRootSettingKeys, getRootValueFallback, isSupportedPlatform } from "../models/platform-registry";
 import { isAttachmentField, normalizeAttachmentSettings, serializeAttachmentValue } from "../models/attachment-settings";
 import { parseConfigContent } from "./parse-config";
 import { renderStringValue } from "./render-value";
@@ -65,8 +65,9 @@ export class FetchScriptEngine {
 				script +=
 					"    " + opt.name + ": " + JSON.stringify(userVal) + ",\n";
 			} else if (mappedVar) {
+				const reference = mappedVar + getRootValueFallback(mappedVar);
 				script +=
-					"    " + opt.name + ": `$" + "{" + mappedVar + "}`,\n";
+					"    " + opt.name + ": `$" + "{" + reference + "}`,\n";
 			} else if (opt.defaultValue && opt.defaultValue !== "无") {
 				script += `    ${opt.name}: ${JSON.stringify(opt.defaultValue)},\n`;
 			}
@@ -179,7 +180,7 @@ export class FetchScriptEngine {
 
 		script += "};\n// SSG:END CONFIG\n\n";
 
-		const methodName = "ObSync" + platform;
+		const methodName = getExecutionMethodName(platform);
 		script +=
 			"await tp.user." +
 			methodName +

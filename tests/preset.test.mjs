@@ -25,8 +25,10 @@ test('迁移仅保留路径，不搬运凭据且原预设不变', () => {
 	assert.equal(source.rootSettings.apiKey, 'secret');
 	assert.equal(migrated.platform, 'Notion');
 });
-test('WPS/Notion 执行端键完整且无空名称', () => {
-	assert.ok(getRequiredSettingKeys('Sync', 'WPS').includes('wpsUserTokenForSync'));
+test('WPS/Notion 执行端键完整，WPS 必填仅四项业务标识', () => {
+	const wps = getRequiredSettingKeys('Sync', 'WPS');
+	assert.deepEqual([...wps].sort(), ['wpsAppIDForSync', 'wpsAppSecretForSync', 'wpsBaseIDForSync', 'wpsTableIDForSync'].sort());
+	assert.ok(!wps.includes('wpsUserTokenForSync') && !wps.includes('wpsCliPath'));
 	assert.ok(getRequiredSettingKeys('Fetch', 'Notion').includes('notionDataSourceIDForFetch'));
 	for (const type of ['Sync', 'Fetch']) for (const platform of SUPPORTED_PLATFORMS) {
 		assert.ok(getRequiredSettingKeys(type, platform).every((key) => /^[a-zA-Z]\w*$/.test(key)));

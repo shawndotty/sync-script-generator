@@ -1,10 +1,10 @@
 import { attachmentLocales } from "../attachment-locales";
 export default {
 	...attachmentLocales["zh-cn"],
-	ACCESS_TOKEN_ROOT_WPS_DESC: "WPS的用户访问令牌",
-	ACCESS_TOKEN_ROOT_WPS_EXAMPLE:
-		"当输入为空时，会默认使用：\n${wpsUserTokenForSync}\n\n如果自行输入，请在WPS中获取自己的用户访问令牌\n",
-	ACCESS_TOKEN_ROOT_WPS_TITLE: "访问令牌",
+	WPS365_CLI_PATH_ROOT_DESC: "wps365-cli 可执行文件路径。留空则依次尝试 WPS365_CLI_PATH 环境变量与默认安装目录自动探测；鉴权使用 CLI 的 delegated token，不填访问令牌。",
+	WPS365_CLI_PATH_ROOT_EXAMPLE:
+		'留空时默认使用 ${wpsCliPath || ""}；也可自行填写 wps365-cli 的绝对路径。',
+	WPS365_CLI_PATH_ROOT_TITLE: "wps365-cli 路径",
 	API_KEY_ROOT_AIRTABLE_DESC:
 		"同步到Airtable使用的API Key。\nAirtable的API Key，已经升级为Personal Access Token。\n你可以在 https://airtable.com/create/tokens 获取你的 Personal Access Token。",
 	API_KEY_ROOT_AIRTABLE_EXAMPLE:
@@ -336,10 +336,10 @@ export default {
 		"同步文件夹，在同步时，想要提取的包含指定标签的行。\n\n属性名，标签名（不包含#符号）。\n属性值，是对应标签在多维表中想要存储的字段名。",
 	EXTRACT_TAG_LINES_VAULT_EXAMPLE: '{\n闪念: "FleetingNotes"\n}',
 	EXTRACT_TAG_LINES_VAULT_TITLE: "提取指定标签行",
-	FETCH_ACCESS_TOKEN_ROOT_WPS_DESC: "WPS的用户访问令牌",
-	FETCH_ACCESS_TOKEN_ROOT_WPS_EXAMPLE:
-		"设置时如果输入为空，默认使用：\n${wpsUserTokenForFetch}",
-	FETCH_ACCESS_TOKEN_ROOT_WPS_TITLE: "访问令牌",
+	FETCH_WPS365_CLI_PATH_ROOT_DESC: "wps365-cli 可执行文件路径。留空则依次尝试 WPS365_CLI_PATH 环境变量与默认安装目录自动探测；鉴权使用 CLI 的 delegated token。",
+	FETCH_WPS365_CLI_PATH_ROOT_EXAMPLE:
+		'设置时如果输入为空，默认使用 ${wpsCliPath || ""}。',
+	FETCH_WPS365_CLI_PATH_ROOT_TITLE: "wps365-cli 路径",
 	FETCH_API_KEY_ROOT_AIRTABLE_DESC:
 		"从Airtable获取数据时使用的API Key。\nAirtable的API Key，已经升级为Personal Access Token。\n你可以在 https://airtable.com/create/tokens 获取你的 Personal Access Token。",
 	FETCH_API_KEY_ROOT_AIRTABLE_EXAMPLE:

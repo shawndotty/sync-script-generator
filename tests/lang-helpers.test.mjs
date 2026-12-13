@@ -22,7 +22,7 @@ const en = (await jiti.import('../src/lang/locale/en.ts')).default;
 const zhCN = (await jiti.import('../src/lang/locale/zh-cn.ts')).default;
 const zhTW = (await jiti.import('../src/lang/locale/zh-tw.ts')).default;
 
-const KEY = 'ACCESS_TOKEN_ROOT_WPS_TITLE';
+const KEY = 'WPS365_CLI_PATH_ROOT_TITLE';
 
 /** 在指定语言下取文案；用完复位 en，避免用例之间互相影响。 */
 function tIn(locale, key = KEY) {

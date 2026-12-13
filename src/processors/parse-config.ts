@@ -1,7 +1,7 @@
 import { javascriptLanguage } from "@codemirror/lang-javascript";
 import type { SyntaxNode, Tree } from "@lezer/common";
 import type { Platform, SettingMap } from "../types/types";
-import { getAttachmentKey, isAttachmentPlatform, isSupportedPlatform, SUPPORTED_PLATFORMS, type AttachmentPlatform } from "../models/platform-registry";
+import { getAttachmentKey, isAttachmentPlatform, normalizePlatformName, SUPPORTED_PLATFORMS, type AttachmentPlatform } from "../models/platform-registry";
 import { SYNC_OPTIONS } from "../models/constants";
 import { FETCH_OPTIONS } from "../models/constantsFetch";
 import { getGlobalAttachmentKey, isAttachmentField, isGlobalSettingSource, normalizeAttachmentSettings, normalizeAttachmentValue } from "../models/attachment-settings";
@@ -188,8 +188,9 @@ export function parseConfigContent(content: string, path: string, mtime: number,
 	const calls = [...content.matchAll(/await\s+tp\.user\.(ObSync\w+)\s*\(([\s\S]*?)\);/g)];
 	if (calls.length === 0) return fail("UNSUPPORTED_PLATFORM", "未找到支持的 ObSync 调用");
 	const call = calls[0]!;
-	const platformName = call[1]?.slice(6);
-	if (!isSupportedPlatform(platformName)) return fail("UNSUPPORTED_PLATFORM", `不支持的平台：${platformName ?? "未知"}`);
+	const rawPlatformName = call[1]?.slice(6);
+	const platformName = normalizePlatformName(rawPlatformName);
+	if (!platformName) return fail("UNSUPPORTED_PLATFORM", `不支持的平台：${rawPlatformName ?? "未知"}`);
 	const platform = platformName;
 	if (calls.length > 1) return fail("AMBIGUOUS", "模板包含多个 ObSync 调用，无法安全识别");
 	const isFetch = /fetchOnly\s*:\s*true/.test(call[2] ?? "");
@@ -232,14 +233,14 @@ export function parseConfigContent(content: string, path: string, mtime: number,
 		for (const folder of folders) {
 			for (const [key, value] of Object.entries(folder)) {
 				if (isAttachmentField(key)) {
-					const normalized = normalizeAttachmentValue(key, value, "Folder");
+					const normalized = normalizeAttachmentValue(key, value, "Folder", platform);
 					if (normalized === undefined) delete folder[key];
 					else folder[key] = normalized;
 				}
 			}
 		}
 	} catch (error) { return fail("UNSUPPORTED_VALUE", error instanceof Error ? error.message : String(error)); }
-	const knownRoot = new Set(["apiKey", "appID", "appSecret", "appKey", "accessToken", "defaultWorkspaceID", "defaultBaseID", "defaultTableID", "defaultAppToken", "defaultFileID", "defaultSheetID", "defaultDataSourceID", "defaultViewID", "userID", "email", "password"]);
+	const knownRoot = new Set(["apiKey", "appID", "appSecret", "appKey", "accessToken", "wpsCliPath", "defaultWorkspaceID", "defaultBaseID", "defaultTableID", "defaultAppToken", "defaultFileID", "defaultSheetID", "defaultDataSourceID", "defaultViewID", "userID", "email", "password"]);
 	const warnings: string[] = [];
 	let unsafeUpdate = false;
 	for (const [key, value] of Object.entries(config)) {

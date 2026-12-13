@@ -31,7 +31,8 @@ export class PresetMigrationModal extends Modal {
 			dropdown.setValue(this.target).onChange((value) => { this.target = value as Platform; this.renderPreview(); });
 		});
 		this.previewEl = this.contentEl.createDiv();
-		new ButtonComponent(this.contentEl).setButtonText("确认迁移到平台").setCta().onClick(() => {
+		const actionsEl = this.contentEl.createDiv({ cls: "ssg-modal-actions" });
+		new ButtonComponent(actionsEl).setButtonText("确认迁移到平台").setCta().onClick(() => {
 			if (!this.name.trim()) { new Notice("请输入预设名"); return; }
 			try {
 				const migrated = migratePreset(this.source, this.target, this.type, this.name.trim());

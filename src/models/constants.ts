@@ -6,16 +6,16 @@ export const GENERATOR_VIEW_TYPE = "sync-script-generator-view";
 
 export const SYNC_OPTIONS: SyncOption[] = [
 	{
-		name: "accessToken",
+		name: "wpsCliPath",
 		group: "",
-		title: t("ACCESS_TOKEN_ROOT_WPS_TITLE"),
+		title: t("WPS365_CLI_PATH_ROOT_TITLE"),
 		platforms: ["WPS"],
 		level: "Root",
-		required: true,
+		required: false,
 		defaultValue: "无",
 		valueType: "string",
-		description: t("ACCESS_TOKEN_ROOT_WPS_DESC"),
-		example: t("ACCESS_TOKEN_ROOT_WPS_EXAMPLE"),
+		description: t("WPS365_CLI_PATH_ROOT_DESC"),
+		example: t("WPS365_CLI_PATH_ROOT_EXAMPLE"),
 	},
 	{
 		name: "apiKey",

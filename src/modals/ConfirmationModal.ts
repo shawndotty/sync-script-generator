@@ -6,8 +6,9 @@ export function confirmAction(app: App, title: string, message: string, acceptTe
 			onOpen() {
 				this.titleEl.setText(title);
 				this.contentEl.setText(message);
-				new ButtonComponent(this.contentEl).setButtonText(acceptText).setCta().onClick(() => { resolve(true); this.close(); });
-				new ButtonComponent(this.contentEl).setButtonText("取消").onClick(() => { resolve(false); this.close(); });
+				const actionsEl = this.contentEl.createDiv({ cls: "ssg-modal-actions" });
+				new ButtonComponent(actionsEl).setButtonText(acceptText).setCta().onClick(() => { resolve(true); this.close(); });
+				new ButtonComponent(actionsEl).setButtonText("取消").onClick(() => { resolve(false); this.close(); });
 			}
 			onClose() { this.contentEl.empty(); }
 		})(app);

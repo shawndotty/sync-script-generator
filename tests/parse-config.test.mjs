@@ -45,3 +45,15 @@ test('导入带托管块模板时 source 携带与真实位置一致的 managedR
 	const range = result.source.managedRange;
 	assert.equal(managedScript.slice(range.start, range.end), '// SSG:BEGIN CONFIG\nconst airtable = { apiKey: "x" };\n// SSG:END CONFIG\n');
 });
+
+test('Wps 调用名归一化后可导入，未知平台仍失败关闭', () => {
+	const wps = '<%*\nconst wps = {syncSettings:{attachmentSync: `${attachmentSyncForWps}` === "true"}};\nawait tp.user.ObSyncWps(tp, this.app, wps);\n_%>';
+	const result = ScriptEngine.parse(wps);
+	assert.equal(result.ok, true, result.error);
+	assert.equal(result.platform, 'WPS');
+	assert.deepEqual(result.vaultSettings.attachmentSync, { kind: 'globalSetting', key: 'attachmentSyncForWps' });
+	const unknown = wps.replace('ObSyncWps', 'ObSyncUnknown');
+	const failed = ScriptEngine.parse(unknown);
+	assert.equal(failed.ok, false);
+	assert.equal(failed.code, 'UNSUPPORTED_PLATFORM');
+});

@@ -23,7 +23,10 @@ export type GlobalAttachmentSettingKey =
 	| "attachmentExtensionsForAirtable"
 	| "attachmentSyncForFeishu"
 	| "attachmentFieldNameForFeishu"
-	| "attachmentExtensionsForFeishu";
+	| "attachmentExtensionsForFeishu"
+	| "attachmentSyncForWps"
+	| "attachmentFieldNameForWps"
+	| "attachmentExtensionsForWps";
 
 /** 附件设置可跟随 IOTO 全局设置，不把动态引用冻结为字面量。 */
 export interface GlobalSettingValueSource {

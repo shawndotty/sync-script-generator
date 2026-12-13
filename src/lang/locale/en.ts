@@ -1,10 +1,10 @@
 import { attachmentLocales } from "../attachment-locales";
 export default {
 	...attachmentLocales.en,
-	ACCESS_TOKEN_ROOT_WPS_DESC: "WPS user access token",
-	ACCESS_TOKEN_ROOT_WPS_EXAMPLE:
-		"When the input is empty, the default will be used:\n${wpsUserTokenForSync}\n\nIf you enter it yourself, please obtain your own user access token in WPS.",
-	ACCESS_TOKEN_ROOT_WPS_TITLE: "Access token",
+	WPS365_CLI_PATH_ROOT_DESC: "Path to the wps365-cli executable. Leave empty to auto-detect via the WPS365_CLI_PATH environment variable or the default install directories; authentication uses the CLI's delegated token, not an access token.",
+	WPS365_CLI_PATH_ROOT_EXAMPLE:
+		'When the input is empty, the default is ${wpsCliPath || ""}. You may enter an absolute path to wps365-cli.',
+	WPS365_CLI_PATH_ROOT_TITLE: "wps365-cli path",
 	API_KEY_ROOT_AIRTABLE_DESC:
 		'API Key used for syncing to Airtable.\nAirtable"s API Key has been upgraded to a Personal Access Token.\nYou can obtain your Personal Access Token at https://airtable.com/create/tokens.',
 	API_KEY_ROOT_AIRTABLE_EXAMPLE:
@@ -378,10 +378,10 @@ export default {
 		"Synchronized folder: when synchronizing, extract the rows containing the specified tag.\n\nAttribute name: tag name (without the # symbol).\nAttribute value: the field name in the multidimensional table where the corresponding tag is to be stored.",
 	EXTRACT_TAG_LINES_VAULT_EXAMPLE: "FleetingNotes",
 	EXTRACT_TAG_LINES_VAULT_TITLE: "Extract specified label rows",
-	FETCH_ACCESS_TOKEN_ROOT_WPS_DESC: "WPS user access token",
-	FETCH_ACCESS_TOKEN_ROOT_WPS_EXAMPLE:
-		"If the input is empty during setup, the default is:\n${wpsUserTokenForFetch}",
-	FETCH_ACCESS_TOKEN_ROOT_WPS_TITLE: "Access token",
+	FETCH_WPS365_CLI_PATH_ROOT_DESC: "Path to the wps365-cli executable. Leave empty to auto-detect via the WPS365_CLI_PATH environment variable or the default install directories; authentication uses the CLI's delegated token.",
+	FETCH_WPS365_CLI_PATH_ROOT_EXAMPLE:
+		'If the input is empty during setup, the default is ${wpsCliPath || ""}.',
+	FETCH_WPS365_CLI_PATH_ROOT_TITLE: "wps365-cli path",
 	FETCH_API_KEY_ROOT_AIRTABLE_DESC:
 		'API Key used to retrieve data from Airtable.\nAirtable"s API Key has been upgraded to a Personal Access Token.\nYou can obtain your Personal Access Token at https://airtable.com/create/tokens.',
 	FETCH_API_KEY_ROOT_AIRTABLE_EXAMPLE:

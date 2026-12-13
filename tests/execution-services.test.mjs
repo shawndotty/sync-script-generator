@@ -96,6 +96,20 @@ test('IOTO 框架路径为空或只有斜杠时返回未检查', async () => {
 	}
 });
 
+test('WPS 检测用正确的 ObSyncWps.js，忽略大写的 ObSyncWPS.js', async () => {
+	const wrong = '0-辅助/IOTO/Scripts/ObSyncWPS.js';
+	const right = '0-辅助/IOTO/Scripts/ObSyncWps.js';
+	const settings = { IOTOFrameworkPath: '0-辅助/IOTO' };
+	// 磁盘上只有大写旧名时，不能被当成存在
+	const appWrong = appFor({ 'ioto-settings': { settings } }, [wrong]);
+	assert.deepEqual(await checkExecutionScriptFile(appWrong, 'IOTO', 'WPS'), { status: 'missing', path: right });
+	assert.deepEqual(appWrong.lookups, [right]);
+	// 磁盘上是实际正确名时命中
+	const appRight = appFor({ 'ioto-settings': { settings } }, [right]);
+	assert.deepEqual(await checkExecutionScriptFile(appRight, 'IOTO', 'WPS'), { status: 'present', path: right });
+	assert.deepEqual(appRight.lookups, [right]);
+});
+
 test('OB Sync With MDB 使用自己的脚本目录且不追加 Scripts', async () => {
 	const app = appFor({
 		'ioto-settings': { settings: { IOTOFrameworkPath: '0-辅助/IOTO' } },

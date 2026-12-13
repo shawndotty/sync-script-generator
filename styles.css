@@ -733,3 +733,11 @@ svg
     display: flex;
     justify-content: space-between;
 }
+
+/* 确认/迁移类弹窗：按钮统一容器，补齐按钮间与文案上方间距（Plan-20261213-183427） */
+.ssg-modal-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+}

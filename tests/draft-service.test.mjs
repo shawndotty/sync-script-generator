@@ -54,3 +54,14 @@ test('恢复草稿不触发生成、写文件或热键绑定', async () => {
 	assert.equal(settings.saved, undefined);
 	assert.ok(h.restored().draft);
 });
+test('WPS 草稿往返保留 ForWps 来源与 Folder false', async () => {
+	const settings = {}; const current = state();
+	current.platform = 'WPS';
+	current.folderSettings = [{ targetFolderPath: 'A', attachmentSync: false }];
+	current.vaultSettings = { attachmentSync: { kind: 'globalSetting', key: 'attachmentSyncForWps' } };
+	const h = host(settings, current); h.controller.markDirty(); await h.controller.flush();
+	const next = state(); next.vaultSettings = {}; next.folderSettings = [];
+	const h2 = host(settings, next); await h2.controller.start();
+	assert.deepEqual(next.vaultSettings.attachmentSync, { kind: 'globalSetting', key: 'attachmentSyncForWps' });
+	assert.equal(next.folderSettings[0].attachmentSync, false);
+});
