@@ -4,7 +4,7 @@ import { createJiti } from 'jiti';
 const jiti = createJiti(import.meta.url, { moduleCache: false, alias: { obsidian: new URL('./stubs/obsidian.mjs', import.meta.url).pathname } });
 const { normalizePreset, migratePreset, validatePreset } = await jiti.import('../src/models/preset-normalize.ts');
 const { SUPPORTED_PLATFORMS, getRequiredSettingKeys } = await jiti.import('../src/models/platform-registry.ts');
-const base = (platform = 'Notion') => ({ id: '1', name: '测试', platform, rootSettings: {}, vaultSettings: {}, folderSettings: [{ targetFolderPath: 'A' }], createdAt: 1, updatedAt: 1 });
+const base = (platform = 'NocoDB') => ({ id: '1', name: '测试', platform, rootSettings: {}, vaultSettings: {}, folderSettings: [{ targetFolderPath: 'A' }], createdAt: 1, updatedAt: 1 });
 
 test('9平台预设均通过规范化', () => {
 	for (const platform of SUPPORTED_PLATFORMS) assert.equal(validatePreset(base(platform), 'Fetch').ok, true);

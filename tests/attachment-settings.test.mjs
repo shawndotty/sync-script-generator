@@ -20,11 +20,11 @@ const globalSource = (key) => ({ kind: 'globalSetting', key });
 const wrap = (type, body) => `<%*\nconst airtable = ${body};\nawait tp.user.ObSyncAirtable(tp, this.app, airtable${type === 'fetch' ? ', {fetchOnly: true}' : ''});\n_%>`;
 
 for (const [type, options, Engine] of [['Sync', SYNC_OPTIONS, ScriptEngine], ['Fetch', FETCH_OPTIONS, FetchScriptEngine]]) {
-	test(`${type} 附件字段按平台取子集：Airtable/Feishu 七项、WPS/Ding/Vika/Baserow 五项且层级齐全`, () => {
+	test(`${type} 附件字段按平台取子集：Airtable/Feishu 七项、WPS/Ding/Vika/Baserow/Notion 五项且层级齐全`, () => {
 		const wpsFields = ['attachmentSync', 'attachmentFieldName', 'attachmentExtensions', 'skipAttachmentDownload', 'batchDelayMs'];
 		for (const field of fields) {
 			const defs = options.filter((option) => option.name === field);
-			const allowed = wpsFields.includes(field) ? ['Airtable', 'Feishu', 'WPS', 'Ding', 'Vika', 'Baserow'] : ['Airtable', 'Feishu'];
+			const allowed = wpsFields.includes(field) ? ['Airtable', 'Feishu', 'WPS', 'Ding', 'Vika', 'Baserow', 'Notion'] : ['Airtable', 'Feishu'];
 			assert.deepEqual(defs.map((option) => option.level).sort(), allowed.flatMap(() => ['Folder', 'Vault']).sort());
 			assert.deepEqual(defs.map((option) => option.platforms[0]).sort(), allowed.flatMap((platform) => [platform, platform]).sort());
 			for (const option of defs) {
@@ -41,7 +41,7 @@ for (const [type, options, Engine] of [['Sync', SYNC_OPTIONS, ScriptEngine], ['F
 		assert.deepEqual(vault.attachmentFieldName, globalSource('attachmentFieldNameForAirtable'));
 		assert.deepEqual(vault.attachmentExtensions, globalSource('attachmentExtensionsForAirtable'));
 		assert.deepEqual(getRequiredSettingKeys(type, 'Airtable'), ['airtableAPIKeyForSync', 'airtableBaseIDForSync', 'airtableTableIDForSync'].map((key) => key.replace('ForSync', type === 'Fetch' ? 'ForFetch' : 'ForSync')));
-		assert.deepEqual(normalizeAttachmentSettings({ attachmentSync: globalSource('attachmentSyncForAirtable') }, 'Notion', 'Vault').attachmentSync.kind, 'globalSetting');
+		assert.deepEqual(normalizeAttachmentSettings({ attachmentSync: globalSource('attachmentSyncForAirtable') }, 'NocoDB', 'Vault').attachmentSync.kind, 'globalSetting', '无附件平台不做归一化');
 	});
 
 	test(`${type} 全局引用生成、解析、再生成保持来源`, () => {
@@ -582,6 +582,80 @@ test('Baserow 跨平台来源键失败关闭，预设迁移同平台保留、跨
 test('Baserow obSyncWithMDB 不读取附件全局设置', () => {
 	const generated = ScriptEngine.generate('Baserow', {}, normalizeAttachmentSettings({}, 'Baserow', 'Vault'), [], 'obSyncWithMDB');
 	assert.doesNotMatch(generated, /attachmentSyncForBaserow/);
+	assert.doesNotMatch(generated, /ioto-settings/);
+	assert.ok(generated.includes('ob-sync-with-mdb'));
+});
+
+// ===== Notion 附件接线（Coding Plan-20261215-234230 Phase 6）=====
+
+test('Notion 平台名归一化，附件字段取五项子集且不含分片字段', () => {
+	assert.equal(normalizePlatformName('Notion'), 'Notion');
+	assert.equal(getExecutionMethodName('Notion'), 'ObSyncNotion');
+	assert.deepEqual(getAttachmentFields('Notion'), ['attachmentSync', 'attachmentFieldName', 'attachmentExtensions', 'skipAttachmentDownload', 'batchDelayMs']);
+	assert.equal(getAttachmentFields('Notion').includes('chunkSize'), false);
+	assert.equal(getAttachmentFields('Notion').includes('maxAttachmentChunks'), false);
+	assert.equal(customAttachmentDefault('chunkSize', 'Notion'), undefined, 'Notion 不初始化分片字段');
+	assert.equal(customAttachmentDefault('maxAttachmentChunks', 'Notion'), undefined, 'Notion 不初始化分片字段');
+	assert.equal(getGlobalAttachmentKey('attachmentSync', 'Notion'), 'attachmentSyncForNotion');
+	assert.equal(getGlobalAttachmentKey('attachmentFieldName', 'Notion'), 'attachmentFieldNameForNotion');
+	assert.equal(getGlobalAttachmentKey('attachmentExtensions', 'Notion'), 'attachmentExtensionsForNotion');
+	assert.equal(isGlobalSettingSource(globalSource('attachmentSyncForNotion'), 'Notion'), true);
+	assert.equal(isGlobalSettingSource(globalSource('attachmentSyncForBaserow'), 'Notion'), false, '跨平台来源被拒绝');
+});
+
+test('Notion 生成输出 ObSyncNotion、三键全局引用，Fetch 保留 fetchOnly 且无分片字段', () => {
+	for (const [type, Engine] of [['Sync', ScriptEngine], ['Fetch', FetchScriptEngine]]) {
+		const vault = normalizeAttachmentSettings({}, 'Notion', 'Vault');
+		assert.deepEqual(vault.attachmentSync, globalSource('attachmentSyncForNotion'));
+		assert.deepEqual(vault.attachmentFieldName, globalSource('attachmentFieldNameForNotion'));
+		assert.deepEqual(vault.attachmentExtensions, globalSource('attachmentExtensionsForNotion'));
+		const folders = type === 'Sync'
+			? [{ folderName: 'A', attachmentSync: false, batchDelayMs: 0, skipAttachmentDownload: true }]
+			: [{ targetFolderPath: 'A', attachmentSync: false, batchDelayMs: 0, skipAttachmentDownload: true }];
+		const generated = Engine.generate('Notion', {}, vault, folders);
+		assert.ok(generated.includes('attachmentSync: `${attachmentSyncForNotion}` === "true"'));
+		assert.ok(generated.includes('...(attachmentFieldNameForNotion ? { attachmentFieldName: `${attachmentFieldNameForNotion}` } : {})'));
+		assert.ok(generated.includes('attachmentExtensions: `${attachmentExtensionsForNotion || "pdf,png,jpg,jpeg"}`'));
+		assert.ok(!generated.includes('ForAirtable') && !generated.includes('ForFeishu') && !generated.includes('ForWps') && !generated.includes('ForDing') && !generated.includes('ForBaserow'), '无其它平台来源键');
+		assert.ok(!generated.includes('chunkSize') && !generated.includes('maxAttachmentChunks'), 'Notion 不产出分片字段');
+		assert.ok(generated.includes('await tp.user.ObSyncNotion('));
+		if (type === 'Fetch') assert.ok(generated.includes('{fetchOnly: true}'));
+		const declaration = generated.match(/const \{([^}]+)\}/)[1].split(',').map((name) => name.trim());
+		assert.equal(declaration.filter((name) => name === 'attachmentSyncForNotion').length, 1, '全局变量只声明一次');
+		const parsed = Engine.parse(generated);
+		assert.equal(parsed.ok, true, parsed.error);
+		assert.deepEqual(parsed.vaultSettings, vault);
+		assert.equal(parsed.folderSettings[0].attachmentSync, false);
+		assert.equal(parsed.folderSettings[0].batchDelayMs, 0);
+		assert.equal(parsed.folderSettings[0].skipAttachmentDownload, true);
+		assert.equal(Engine.generate('Notion', parsed.rootSettings, parsed.vaultSettings, parsed.folderSettings), generated, '再生成幂等');
+	}
+});
+
+test('Notion 跨平台来源键失败关闭，预设迁移同平台保留、跨平台丢弃', () => {
+	assert.throws(() => normalizeAttachmentValue('attachmentSync', globalSource('attachmentSyncForBaserow'), 'Vault', 'Notion'));
+	assert.throws(() => normalizeAttachmentValue('attachmentSync', globalSource('attachmentSyncForAirtable'), 'Vault', 'Notion'));
+	const cross = '<%*\nconst notion = {syncSettings:{attachmentSync: `${attachmentSyncForBaserow}` === "true"}};\nawait tp.user.ObSyncNotion(tp, this.app, notion);\n_%>';
+	const parsed = ScriptEngine.parse(cross);
+	assert.equal(parsed.ok, false);
+	assert.deepEqual(parsed.vaultSettings, {});
+
+	const notion = { id: '1', name: 'Notion', platform: 'Notion', rootSettings: {}, vaultSettings: normalizeAttachmentSettings({ attachmentSync: false, attachmentExtensions: ['pdf'] }, 'Notion', 'Vault'), folderSettings: [{ folderName: 'A', attachmentSync: false, batchDelayMs: 0 }], createdAt: 1, updatedAt: 1 };
+	const normalized = normalizePreset(notion, 'Sync');
+	assert.equal(normalized.vaultSettings.attachmentSync, false);
+	assert.equal(previewPresetMigration(normalized, 'Notion', 'Sync').find((row) => row.field === 'Vault.attachmentSync').action, '保留');
+	const same = migratePreset(normalized, 'Notion', 'Sync', '同平台');
+	assert.equal(same.vaultSettings.attachmentSync, false);
+	assert.equal(same.folderSettings[0].batchDelayMs, 0);
+	const other = migratePreset(normalized, 'Airtable', 'Sync', '跨平台');
+	assert.equal(other.vaultSettings.attachmentSync, undefined);
+	assert.deepEqual(other.folderSettings, [{ folderName: 'A' }]);
+	assert.equal(previewPresetMigration(normalized, 'Airtable', 'Sync').find((row) => row.field === 'Vault.attachmentSync').action, '丢弃');
+});
+
+test('Notion obSyncWithMDB 不读取附件全局设置', () => {
+	const generated = ScriptEngine.generate('Notion', {}, normalizeAttachmentSettings({}, 'Notion', 'Vault'), [], 'obSyncWithMDB');
+	assert.doesNotMatch(generated, /attachmentSyncForNotion/);
 	assert.doesNotMatch(generated, /ioto-settings/);
 	assert.ok(generated.includes('ob-sync-with-mdb'));
 });
