@@ -73,8 +73,8 @@ export function getRootSettingKeys(type: "Sync" | "Fetch", platform: Platform): 
 	return ROOT_SETTING_KEYS[type][platform];
 }
 
-/** 附件能力平台白名单；Airtable / Feishu 七项，WPS / Ding / Vika 五项（整文件不分片）。 */
-export const ATTACHMENT_PLATFORMS = ["Airtable", "Feishu", "WPS", "Ding", "Vika"] as const;
+/** 附件能力平台白名单；Airtable / Feishu 七项，WPS / Ding / Vika / Baserow 五项（整文件不分片）。 */
+export const ATTACHMENT_PLATFORMS = ["Airtable", "Feishu", "WPS", "Ding", "Vika", "Baserow"] as const;
 export type AttachmentPlatform = (typeof ATTACHMENT_PLATFORMS)[number];
 
 export function isAttachmentPlatform(value: unknown): value is AttachmentPlatform {
@@ -108,6 +108,11 @@ export const ATTACHMENT_GLOBAL_KEYS = {
 		attachmentFieldName: "attachmentFieldNameForVika",
 		attachmentExtensions: "attachmentExtensionsForVika",
 	},
+	Baserow: {
+		attachmentSync: "attachmentSyncForBaserow",
+		attachmentFieldName: "attachmentFieldNameForBaserow",
+		attachmentExtensions: "attachmentExtensionsForBaserow",
+	},
 } as const satisfies Record<AttachmentPlatform, Record<"attachmentSync" | "attachmentFieldName" | "attachmentExtensions", string>>;
 
 export type AttachmentGlobalField = keyof typeof ATTACHMENT_GLOBAL_KEYS.Airtable;
@@ -128,7 +133,7 @@ const FULL_ATTACHMENT_FIELDS = [
 	"chunkSize", "maxAttachmentChunks", "skipAttachmentDownload", "batchDelayMs",
 ] as const;
 
-/** WPS / Ding / Vika 无分片，chunkSize / maxAttachmentChunks 是死配置，不产出。 */
+/** WPS / Ding / Vika / Baserow 无分片，chunkSize / maxAttachmentChunks 是死配置，不产出。 */
 const WHOLE_FILE_ATTACHMENT_FIELDS = [
 	"attachmentSync", "attachmentFieldName", "attachmentExtensions",
 	"skipAttachmentDownload", "batchDelayMs",
@@ -140,6 +145,7 @@ export const ATTACHMENT_FIELDS_BY_PLATFORM = {
 	WPS: WHOLE_FILE_ATTACHMENT_FIELDS,
 	Ding: WHOLE_FILE_ATTACHMENT_FIELDS,
 	Vika: WHOLE_FILE_ATTACHMENT_FIELDS,
+	Baserow: WHOLE_FILE_ATTACHMENT_FIELDS,
 } as const satisfies Record<AttachmentPlatform, readonly string[]>;
 
 export function getAttachmentFields(platform: AttachmentPlatform): readonly string[] {
@@ -150,7 +156,7 @@ export function getAttachmentFields(platform: AttachmentPlatform): readonly stri
  * chunkSize 默认值按平台：Airtable 3,600,000；Feishu 19,922,944。
  * 后者来自 IOTOFeishuDB.js:45-56 的 attachmentSyncDefaults() 覆盖（19 MiB 留 1 MiB 余量）。
  * 20,971,520 是 IOTOFeishuSyncer.js:11 的上传硬上限，不是默认值，也不新增用户配置项。
- * WPS / Ding / Vika 无分片，不收录；仅当误传时回退 0，正常路径不会调用。
+ * WPS / Ding / Vika / Baserow 无分片，不收录；仅当误传时回退 0，正常路径不会调用。
  */
 export const ATTACHMENT_CHUNK_SIZE_DEFAULTS = { Airtable: 3600000, Feishu: 19922944 } as const satisfies Partial<Record<AttachmentPlatform, number>>;
 

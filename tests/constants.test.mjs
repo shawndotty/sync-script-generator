@@ -52,13 +52,13 @@ test('FETCH_OPTIONS 每项结构一致', () => {
 	FETCH_OPTIONS.forEach((option, i) => assertOptionShape(option, `FETCH_OPTIONS[${i}]`));
 });
 
-test('附件字典按平台取子集：Airtable/Feishu 七项、WPS/Ding/Vika 五项', () => {
+test('附件字典按平台取子集：Airtable/Feishu 七项、WPS/Ding/Vika/Baserow 五项', () => {
 	const seven = ['attachmentSync', 'attachmentFieldName', 'attachmentExtensions', 'chunkSize', 'maxAttachmentChunks', 'skipAttachmentDownload', 'batchDelayMs'];
 	const five = ['attachmentSync', 'attachmentFieldName', 'attachmentExtensions', 'skipAttachmentDownload', 'batchDelayMs'];
 	for (const options of [SYNC_OPTIONS, FETCH_OPTIONS]) {
 		for (const name of seven) {
 			const defs = options.filter((option) => option.name === name);
-			const allowed = five.includes(name) ? ['Airtable', 'Feishu', 'WPS', 'Ding', 'Vika'] : ['Airtable', 'Feishu'];
+			const allowed = five.includes(name) ? ['Airtable', 'Feishu', 'WPS', 'Ding', 'Vika', 'Baserow'] : ['Airtable', 'Feishu'];
 			assert.deepEqual(defs.map((option) => option.level).sort(), allowed.flatMap(() => ['Folder', 'Vault']).sort());
 			assert.deepEqual(defs.map((option) => option.platforms[0]).sort(), allowed.flatMap((platform) => [platform, platform]).sort());
 			assert.ok(defs.every((option) => option.required === false && option.platforms.length === 1));
@@ -66,6 +66,7 @@ test('附件字典按平台取子集：Airtable/Feishu 七项、WPS/Ding/Vika �
 		assert.equal(options.filter((option) => option.platforms[0] === 'WPS' && ['chunkSize', 'maxAttachmentChunks'].includes(option.name)).length, 0, 'WPS 不出现分片字段');
 		assert.equal(options.filter((option) => option.platforms[0] === 'Ding' && ['chunkSize', 'maxAttachmentChunks'].includes(option.name)).length, 0, 'Ding 不出现分片字段');
 		assert.equal(options.filter((option) => option.platforms[0] === 'Vika' && ['chunkSize', 'maxAttachmentChunks'].includes(option.name)).length, 0, 'Vika 不出现分片字段');
+		assert.equal(options.filter((option) => option.platforms[0] === 'Baserow' && ['chunkSize', 'maxAttachmentChunks'].includes(option.name)).length, 0, 'Baserow 不出现分片字段');
 	}
 	const hint = SYNC_OPTIONS.find((option) => option.name === 'fieldsNames').description;
 	for (const key of ['attachmentChunks', 'attachmentSize', 'attachmentHash']) assert.ok(hint.includes(key));
