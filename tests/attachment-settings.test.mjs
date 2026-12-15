@@ -20,11 +20,11 @@ const globalSource = (key) => ({ kind: 'globalSetting', key });
 const wrap = (type, body) => `<%*\nconst airtable = ${body};\nawait tp.user.ObSyncAirtable(tp, this.app, airtable${type === 'fetch' ? ', {fetchOnly: true}' : ''});\n_%>`;
 
 for (const [type, options, Engine] of [['Sync', SYNC_OPTIONS, ScriptEngine], ['Fetch', FETCH_OPTIONS, FetchScriptEngine]]) {
-	test(`${type} 附件字段按平台取子集：Airtable/Feishu 七项、WPS/Ding 五项且层级齐全`, () => {
+	test(`${type} 附件字段按平台取子集：Airtable/Feishu 七项、WPS/Ding/Vika 五项且层级齐全`, () => {
 		const wpsFields = ['attachmentSync', 'attachmentFieldName', 'attachmentExtensions', 'skipAttachmentDownload', 'batchDelayMs'];
 		for (const field of fields) {
 			const defs = options.filter((option) => option.name === field);
-			const allowed = wpsFields.includes(field) ? ['Airtable', 'Feishu', 'WPS', 'Ding'] : ['Airtable', 'Feishu'];
+			const allowed = wpsFields.includes(field) ? ['Airtable', 'Feishu', 'WPS', 'Ding', 'Vika'] : ['Airtable', 'Feishu'];
 			assert.deepEqual(defs.map((option) => option.level).sort(), allowed.flatMap(() => ['Folder', 'Vault']).sort());
 			assert.deepEqual(defs.map((option) => option.platforms[0]).sort(), allowed.flatMap((platform) => [platform, platform]).sort());
 			for (const option of defs) {
@@ -434,6 +434,80 @@ test('Ding 跨平台来源键失败关闭，预设迁移同平台保留、跨平
 test('Ding obSyncWithMDB 不读取附件全局设置', () => {
 	const generated = ScriptEngine.generate('Ding', {}, normalizeAttachmentSettings({}, 'Ding', 'Vault'), [], 'obSyncWithMDB');
 	assert.doesNotMatch(generated, /attachmentSyncForDing/);
+	assert.doesNotMatch(generated, /ioto-settings/);
+	assert.ok(generated.includes('ob-sync-with-mdb'));
+});
+
+// ===== 新版 Vika（Coding Plan-20261215-094657）=====
+
+test('Vika 平台名归一化，附件字段取五项子集且不含分片字段', () => {
+	assert.equal(normalizePlatformName('Vika'), 'Vika');
+	assert.equal(getExecutionMethodName('Vika'), 'ObSyncVika');
+	assert.deepEqual(getAttachmentFields('Vika'), ['attachmentSync', 'attachmentFieldName', 'attachmentExtensions', 'skipAttachmentDownload', 'batchDelayMs']);
+	assert.equal(getAttachmentFields('Vika').includes('chunkSize'), false);
+	assert.equal(getAttachmentFields('Vika').includes('maxAttachmentChunks'), false);
+	assert.equal(customAttachmentDefault('chunkSize', 'Vika'), undefined, 'Vika 不初始化分片字段');
+	assert.equal(customAttachmentDefault('maxAttachmentChunks', 'Vika'), undefined, 'Vika 不初始化分片字段');
+	assert.equal(getGlobalAttachmentKey('attachmentSync', 'Vika'), 'attachmentSyncForVika');
+	assert.equal(getGlobalAttachmentKey('attachmentFieldName', 'Vika'), 'attachmentFieldNameForVika');
+	assert.equal(getGlobalAttachmentKey('attachmentExtensions', 'Vika'), 'attachmentExtensionsForVika');
+	assert.equal(isGlobalSettingSource(globalSource('attachmentSyncForVika'), 'Vika'), true);
+	assert.equal(isGlobalSettingSource(globalSource('attachmentSyncForDing'), 'Vika'), false, '跨平台来源被拒绝');
+});
+
+test('Vika 生成输出 ObSyncVika、三键全局引用，Fetch 保留 fetchOnly 且无分片字段', () => {
+	for (const [type, Engine] of [['Sync', ScriptEngine], ['Fetch', FetchScriptEngine]]) {
+		const vault = normalizeAttachmentSettings({}, 'Vika', 'Vault');
+		assert.deepEqual(vault.attachmentSync, globalSource('attachmentSyncForVika'));
+		assert.deepEqual(vault.attachmentFieldName, globalSource('attachmentFieldNameForVika'));
+		assert.deepEqual(vault.attachmentExtensions, globalSource('attachmentExtensionsForVika'));
+		const folders = type === 'Sync'
+			? [{ folderName: 'A', attachmentSync: false, batchDelayMs: 0, skipAttachmentDownload: true }]
+			: [{ targetFolderPath: 'A', attachmentSync: false, batchDelayMs: 0, skipAttachmentDownload: true }];
+		const generated = Engine.generate('Vika', {}, vault, folders);
+		assert.ok(generated.includes('attachmentSync: `${attachmentSyncForVika}` === "true"'));
+		assert.ok(generated.includes('...(attachmentFieldNameForVika ? { attachmentFieldName: `${attachmentFieldNameForVika}` } : {})'));
+		assert.ok(generated.includes('attachmentExtensions: `${attachmentExtensionsForVika || "pdf,png,jpg,jpeg"}`'));
+		assert.ok(!generated.includes('ForAirtable') && !generated.includes('ForFeishu') && !generated.includes('ForWps') && !generated.includes('ForDing'), '无其它平台来源键');
+		assert.ok(!generated.includes('chunkSize') && !generated.includes('maxAttachmentChunks'), 'Vika 不产出分片字段');
+		assert.ok(generated.includes('await tp.user.ObSyncVika('));
+		if (type === 'Fetch') assert.ok(generated.includes('{fetchOnly: true}'));
+		const declaration = generated.match(/const \{([^}]+)\}/)[1].split(',').map((name) => name.trim());
+		assert.equal(declaration.filter((name) => name === 'attachmentSyncForVika').length, 1, '全局变量只声明一次');
+		const parsed = Engine.parse(generated);
+		assert.equal(parsed.ok, true, parsed.error);
+		assert.deepEqual(parsed.vaultSettings, vault);
+		assert.equal(parsed.folderSettings[0].attachmentSync, false);
+		assert.equal(parsed.folderSettings[0].batchDelayMs, 0);
+		assert.equal(parsed.folderSettings[0].skipAttachmentDownload, true);
+		assert.equal(Engine.generate('Vika', parsed.rootSettings, parsed.vaultSettings, parsed.folderSettings), generated, '再生成幂等');
+	}
+});
+
+test('Vika 跨平台来源键失败关闭，预设迁移同平台保留、跨平台丢弃', () => {
+	assert.throws(() => normalizeAttachmentValue('attachmentSync', globalSource('attachmentSyncForDing'), 'Vault', 'Vika'));
+	assert.throws(() => normalizeAttachmentValue('attachmentSync', globalSource('attachmentSyncForAirtable'), 'Vault', 'Vika'));
+	const cross = '<%*\nconst vika = {syncSettings:{attachmentSync: `${attachmentSyncForFeishu}` === "true"}};\nawait tp.user.ObSyncVika(tp, this.app, vika);\n_%>';
+	const parsed = ScriptEngine.parse(cross);
+	assert.equal(parsed.ok, false);
+	assert.deepEqual(parsed.vaultSettings, {});
+
+	const vika = { id: '1', name: 'Vika', platform: 'Vika', rootSettings: {}, vaultSettings: normalizeAttachmentSettings({ attachmentSync: false, attachmentExtensions: ['pdf'] }, 'Vika', 'Vault'), folderSettings: [{ folderName: 'A', attachmentSync: false, batchDelayMs: 0 }], createdAt: 1, updatedAt: 1 };
+	const normalized = normalizePreset(vika, 'Sync');
+	assert.equal(normalized.vaultSettings.attachmentSync, false);
+	assert.equal(previewPresetMigration(normalized, 'Vika', 'Sync').find((row) => row.field === 'Vault.attachmentSync').action, '保留');
+	const same = migratePreset(normalized, 'Vika', 'Sync', '同平台');
+	assert.equal(same.vaultSettings.attachmentSync, false);
+	assert.equal(same.folderSettings[0].batchDelayMs, 0);
+	const other = migratePreset(normalized, 'Airtable', 'Sync', '跨平台');
+	assert.equal(other.vaultSettings.attachmentSync, undefined);
+	assert.deepEqual(other.folderSettings, [{ folderName: 'A' }]);
+	assert.equal(previewPresetMigration(normalized, 'Airtable', 'Sync').find((row) => row.field === 'Vault.attachmentSync').action, '丢弃');
+});
+
+test('Vika obSyncWithMDB 不读取附件全局设置', () => {
+	const generated = ScriptEngine.generate('Vika', {}, normalizeAttachmentSettings({}, 'Vika', 'Vault'), [], 'obSyncWithMDB');
+	assert.doesNotMatch(generated, /attachmentSyncForVika/);
 	assert.doesNotMatch(generated, /ioto-settings/);
 	assert.ok(generated.includes('ob-sync-with-mdb'));
 });
