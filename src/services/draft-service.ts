@@ -27,6 +27,7 @@ export interface DraftHost<T extends DraftState> {
 	kind: "syncDraft" | "fetchDraft";
 	getState(): T;
 	applyDraft(draft: GeneratorDraft, source: TemplateSource | null): void;
+	onSaveStateChange?: (saving: boolean) => void;
 }
 
 export class DraftController<T extends DraftState> {
@@ -53,6 +54,7 @@ export class DraftController<T extends DraftState> {
 			}
 		}
 		this.lastSaved = JSON.stringify(this.host.getState());
+		this.host.onSaveStateChange?.(false);
 		new Notice("已恢复上次编辑的草稿");
 	}
 
@@ -63,6 +65,7 @@ export class DraftController<T extends DraftState> {
 	markDirty() {
 		if (this.lastSaved && JSON.stringify(this.host.getState()) === this.lastSaved) return;
 		this.dirty = true;
+		this.host.onSaveStateChange?.(true);
 		if (this.timer !== null) window.clearTimeout(this.timer);
 		this.timer = window.setTimeout(() => { void this.flush(); }, 350);
 	}
@@ -76,6 +79,7 @@ export class DraftController<T extends DraftState> {
 		await this.host.save();
 		this.lastSaved = JSON.stringify(state);
 		this.dirty = false;
+		this.host.onSaveStateChange?.(false);
 	}
 
 	clear() {
@@ -83,6 +87,7 @@ export class DraftController<T extends DraftState> {
 		delete this.host.settings[this.host.kind];
 		this.dirty = false;
 		this.lastSaved = JSON.stringify(this.host.getState());
+		this.host.onSaveStateChange?.(false);
 	}
 
 	setSource(source: TemplateSource | null) {

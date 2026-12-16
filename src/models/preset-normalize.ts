@@ -1,6 +1,7 @@
 import { isAttachmentPlatform, isSupportedPlatform } from "./platform-registry";
 import type { ConfigPreset, FetchConfigPreset, Platform } from "../types/types";
 import { isAttachmentField, normalizeAttachmentSettings, normalizeAttachmentValue } from "./attachment-settings";
+import { stripUiConfigFields, stripUiConfigMap } from "./generator-ui";
 
 export function cloneData<T>(value: T): T {
 	return JSON.parse(JSON.stringify(value)) as T;
@@ -47,7 +48,8 @@ export function normalizePreset<T extends ConfigPreset | FetchConfigPreset>(pres
 		(copy as FetchConfigPreset).vaultSettings = {};
 	}
 	try {
-		copy.vaultSettings = normalizeAttachmentSettings(copy.vaultSettings, copy.platform, "Vault");
+		copy.vaultSettings = normalizeAttachmentSettings(copy.vaultSettings ? stripUiConfigMap(copy.vaultSettings) : copy.vaultSettings, copy.platform, "Vault");
+		copy.folderSettings = copy.folderSettings.map((folder) => stripUiConfigFields(folder as Record<string, unknown>)) as typeof copy.folderSettings;
 		for (const folder of copy.folderSettings) {
 			for (const key of Object.keys(folder)) {
 				if (!isAttachmentField(key)) continue;
